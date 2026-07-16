@@ -5,9 +5,10 @@ import type { AICommanderIncidentData } from '../types';
 
 interface AICommanderHeaderProps {
   incident: AICommanderIncidentData;
+  onOpenConfidenceDrawer?: () => void;
 }
 
-export const AICommanderHeader: React.FC<AICommanderHeaderProps> = ({ incident }) => {
+export const AICommanderHeader: React.FC<AICommanderHeaderProps> = ({ incident, onOpenConfidenceDrawer }) => {
   return (
     <motion.div
       initial={{ opacity: 0, y: -8 }}
@@ -70,7 +71,11 @@ export const AICommanderHeader: React.FC<AICommanderHeaderProps> = ({ incident }
           </div>
 
           {/* Confidence Score Badge */}
-          <div className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[#111827] text-white shadow-xs">
+          <div
+            onClick={onOpenConfidenceDrawer}
+            className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[#111827] text-white shadow-xs cursor-pointer hover:bg-gray-800 hover:scale-102 active:scale-98 transition-all select-none"
+            title="Click to view full AI Confidence Analysis"
+          >
             <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
             <div className="flex flex-col text-left">
               <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400">

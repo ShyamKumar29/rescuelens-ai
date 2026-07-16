@@ -74,87 +74,83 @@ export const AIWorkspacePanel: React.FC<AIWorkspacePanelProps> = ({ onTriggerAct
       initial={{ opacity: 0, x: 16 }}
       animate={{ opacity: 1, x: 0 }}
       transition={{ duration: 0.35, ease: 'easeOut' }}
-      className="w-full bg-white rounded-[24px] border border-[#E5E7EB] p-6 sm:p-7 shadow-[0_2px_12px_-4px_rgba(0,0,0,0.04)] flex flex-col justify-between h-full select-none"
+      className="w-full bg-[#F1F5F9] rounded-[24px] border border-[#E2E8F0] p-6 sm:p-7 shadow-[0_8px_30px_rgba(0,0,0,0.06)] flex flex-col justify-between min-h-[520px] max-h-[820px] select-none overflow-hidden"
     >
-      {/* Panel Header */}
-      <div>
-        <div className="flex items-center justify-between pb-4 border-b border-[#F3F4F6]">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-600 to-[#111827] text-white flex items-center justify-center shadow-md">
-              <Bot className="w-5 h-5 text-white" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h3 className="text-base font-black text-[#111827] uppercase tracking-tight font-mono">
-                  AI Assistant
-                </h3>
-                <span className="flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 uppercase">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                  <span>Online</span>
-                </span>
-              </div>
-              <p className="text-xs text-[#6B7280] font-medium">
-                Autonomous Emergency Decision Support Engine
-              </p>
-            </div>
+      {/* Panel Header (Fixed at top) */}
+      <div className="shrink-0 pb-4 border-b border-[#E2E8F0] flex items-center justify-between">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-600 to-[#111827] text-white flex items-center justify-center shadow-md shrink-0">
+            <Bot className="w-5 h-5 text-white" />
           </div>
-          <div className="p-2 rounded-xl bg-[#F6F7FB] text-[#374151]" title="Verified Neural AI">
-            <ShieldCheck className="w-5 h-5 text-emerald-600" />
+          <div>
+            <div className="flex items-center gap-2">
+              <h3 className="text-base font-black text-[#111827] uppercase tracking-tight font-mono">
+                AI Copilot
+              </h3>
+              <span className="flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 uppercase">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                <span>Online</span>
+              </span>
+            </div>
+            <p className="text-xs text-[#6B7280] font-medium">
+              Persistent Emergency Decision Support Engine
+            </p>
           </div>
         </div>
-
-        {/* Chat / Greeting Feed */}
-        <div className="mt-5 space-y-3 max-h-72 overflow-y-auto pr-1">
-          <AnimatePresence>
-            {chatHistory.map((msg) => (
-              <motion.div
-                key={msg.id}
-                initial={{ opacity: 0, y: 8, scale: 0.98 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.95 }}
-                className={`p-4 rounded-2xl border text-xs sm:text-sm font-medium leading-relaxed ${
-                  msg.sender === 'ai'
-                    ? 'bg-[#0F172A] text-white border-[#334155] shadow-md'
-                    : 'bg-[#F6F7FB] text-[#111827] border-[#E5E7EB] ml-6'
-                }`}
-              >
-                <div className="flex items-center justify-between mb-1.5">
-                  <span
-                    className={`font-mono text-[10px] font-bold uppercase tracking-wider flex items-center gap-1.5 ${
-                      msg.sender === 'ai' ? 'text-emerald-400' : 'text-[#6B7280]'
-                    }`}
-                  >
-                    {msg.sender === 'ai' ? (
-                      <>
-                        <Sparkles className="w-3.5 h-3.5 animate-pulse" />
-                        <span>AI Incident Commander</span>
-                      </>
-                    ) : (
-                      <>
-                        <MessageSquare className="w-3.5 h-3.5" />
-                        <span>Operator Query</span>
-                      </>
-                    )}
-                  </span>
-                  <span className={`font-mono text-[10px] ${msg.sender === 'ai' ? 'text-gray-400' : 'text-gray-400'}`}>
-                    {msg.time}
-                  </span>
-                </div>
-                <p className={msg.sender === 'ai' ? 'text-gray-100' : 'text-[#111827]'}>{msg.text}</p>
-              </motion.div>
-            ))}
-          </AnimatePresence>
+        <div className="p-2 rounded-xl bg-white shadow-2xs border border-[#E2E8F0] text-[#374151]" title="Verified Neural AI">
+          <ShieldCheck className="w-5 h-5 text-emerald-600" />
         </div>
       </div>
 
-      {/* Suggested Actions Pill List */}
-      <div className="mt-6 pt-5 border-t border-[#F3F4F6]">
+      {/* Chat / Greeting Feed (Flex-1 internally scrollable only when long) */}
+      <div className="flex-1 overflow-y-auto max-h-[480px] my-4 pr-1.5 space-y-3.5">
+        <AnimatePresence>
+          {chatHistory.map((msg) => (
+            <motion.div
+              key={msg.id}
+              initial={{ opacity: 0, y: 8, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.95 }}
+              className={`p-4 rounded-2xl border text-xs sm:text-sm font-medium leading-relaxed ${
+                msg.sender === 'ai'
+                  ? 'bg-[#0F172A] text-white border-[#334155] shadow-md'
+                  : 'bg-white text-[#111827] border-[#E2E8F0] shadow-2xs ml-6'
+              }`}
+            >
+              <div className="flex items-center justify-between mb-1.5">
+                <span
+                  className={`font-mono text-[10px] font-bold uppercase tracking-wider flex items-center gap-1.5 ${
+                    msg.sender === 'ai' ? 'text-emerald-400' : 'text-[#6B7280]'
+                  }`}
+                >
+                  {msg.sender === 'ai' ? (
+                    <>
+                      <Sparkles className="w-3.5 h-3.5 animate-pulse" />
+                      <span>AI Incident Commander</span>
+                    </>
+                  ) : (
+                    <>
+                      <MessageSquare className="w-3.5 h-3.5" />
+                      <span>Operator Query</span>
+                    </>
+                  )}
+                </span>
+                <span className={`font-mono text-[10px] ${msg.sender === 'ai' ? 'text-gray-400' : 'text-gray-400'}`}>
+                  {msg.time}
+                </span>
+              </div>
+              <p className={msg.sender === 'ai' ? 'text-gray-100' : 'text-[#111827]'}>{msg.text}</p>
+            </motion.div>
+          ))}
+        </AnimatePresence>
+      </div>
+
+      {/* Suggested Actions Pill List & Chat Input (Fixed at bottom) */}
+      <div className="shrink-0 pt-4 border-t border-[#E2E8F0]">
         <SuggestedPromptList
           prompts={DEFAULT_SUGGESTED_ACTIONS}
           onSelectPrompt={(item) => handleSendMessageOrPrompt(item.label)}
         />
-
-        {/* Chat Input */}
         <ChatInput
           onSendMessage={(text) => handleSendMessageOrPrompt(text)}
           placeholder="Ask AI anything about this incident..."
