@@ -12,7 +12,7 @@ export type MarkerType =
   | 'road-closure';
 
 export type RiskLevel = 'Critical' | 'High' | 'Moderate' | 'Low';
-export type VerificationStatus = 'Verified' | 'Pending' | 'Rejected';
+export type VerificationStatus = 'Verified' | 'Pending' | 'Rejected' | 'Resolved';
 export type TimeFilter = 'all' | 'last-hour' | 'today' | 'week';
 export type DisasterFilter = 'all' | 'flood' | 'wildfire' | 'landslide' | 'storm' | 'earthquake';
 

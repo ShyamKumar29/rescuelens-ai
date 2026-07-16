@@ -9,7 +9,6 @@ import type {
   MarkerType,
 } from './types';
 import {
-  MOCK_MARKERS,
   INITIAL_LAYER_STATE,
   INITIAL_FILTER_STATE,
   RISK_OVERLAY_REGIONS,
@@ -25,12 +24,12 @@ import { OperationalMap } from './components/OperationalMap';
 import { IncidentDrawer } from './components/IncidentDrawer';
 import { AISummaryDrawer } from './components/AISummaryDrawer';
 import { OperationsFeed } from './components/OperationsFeed';
+import { getIncidents, subscribeToDataChanges } from '../../services/resourceService';
 
 export const LiveMapPage: React.FC = () => {
   const location = useLocation();
 
   // State
-  const [markers, setMarkers] = useState<MapMarkerData[]>(MOCK_MARKERS);
   const [layerState, setLayerState] = useState<LayerToggleState>(INITIAL_LAYER_STATE);
   const [filterState, setFilterState] = useState<FilterState>(INITIAL_FILTER_STATE);
   const [showRiskOverlay, setShowRiskOverlay] = useState<boolean>(true);
@@ -43,8 +42,174 @@ export const LiveMapPage: React.FC = () => {
   const [targetZoom, setTargetZoom] = useState<number>(12);
   const [feedItems, setFeedItems] = useState<TelemetryFeedItem[]>(INITIAL_TELEMETRY_FEED);
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
+  const [tick, setTick] = useState(0);
 
-  // FUTURE ARCHITECTURE PREPARATION:
+  useEffect(() => {
+    const unsubscribe = subscribeToDataChanges(() => setTick((t) => t + 1));
+    const handleEvent = () => setTick((t) => t + 1);
+    window.addEventListener('rescuelens-data-change', handleEvent);
+    return () => {
+      unsubscribe();
+      window.removeEventListener('rescuelens-data-change', handleEvent);
+    };
+  }, []);
+
+  // Compute dynamic markers ONLY from shared resourceService incident store
+  const dynamicMarkers = useMemo(() => {
+    const allIncidents = getIncidents();
+
+    return allIncidents
+      .filter((inc) => {
+        // Never render Incoming / Awaiting Verification / Rejected / Under Review reports
+        const st = inc.status;
+        return (
+          st !== 'Awaiting Verification' &&
+          st !== 'Rejected' &&
+          st !== 'Under Review' &&
+          st !== 'Pending' &&
+          st !== 'Flagged' &&
+          inc.id
+        );
+      })
+      .map((inc): MapMarkerData => {
+        const typeStr = inc.type.toLowerCase();
+        const isFlood = typeStr.includes('flood');
+        const isFire = typeStr.includes('fire') || typeStr.includes('wildfire');
+        const isLandslide = typeStr.includes('landslide');
+        const isStorm = typeStr.includes('storm');
+        const isQuake = typeStr.includes('earthquake');
+        const mType: MarkerType = isFlood
+          ? 'flood'
+          : isFire
+          ? 'wildfire'
+          : isLandslide
+          ? 'landslide'
+          : isStorm
+          ? 'storm'
+          : isQuake
+          ? 'earthquake'
+          : 'citizen-report';
+
+        const riskLevel: MapMarkerData['risk'] =
+          inc.status === 'Critical' || inc.severityLevel >= 5
+            ? 'Critical'
+            : inc.severityLevel === 4
+            ? 'High'
+            : inc.severityLevel === 3
+            ? 'Moderate'
+            : 'Low';
+
+        const isResolved = inc.status === 'Resolved';
+
+        return {
+          id: inc.id,
+          type: mType,
+          title: inc.title || `${inc.type} Emergency`,
+          locationName: inc.regionBlock || 'Operational Sector',
+          regionBlock: inc.regionBlock || 'Sector 4',
+          coordinates: [inc.coordinates.lat, inc.coordinates.lng],
+          risk: riskLevel,
+          status: isResolved ? 'Resolved' : 'Verified',
+          timestamp: inc.startTime || inc.lastUpdated || 'Just now',
+          active: !isResolved,
+          details: {
+            aiVerification: inc.aiConfidence || 95,
+            satelliteMatch: 'High',
+            affectedPopulation: inc.affectedPopulationEstimated || 1500,
+            citizenReportsCount: 3,
+            nearbySheltersCount: inc.assignedShelterIds?.length || 1,
+            nearbyTeamsCount: inc.recommendedTeamIds?.length || 1,
+            timeline: [
+              {
+                id: `time-${inc.id}-1`,
+                time: inc.startTime || inc.lastUpdated || 'Just now',
+                text: inc.description || 'Verified via AI Case Management workflow.',
+              },
+            ],
+            recommendedActions: inc.recommendedActions || [
+              `Deploy rapid response unit to ${inc.regionBlock || 'Sector 4'}`,
+              'Establish emergency perimeter containment',
+            ],
+          },
+        };
+      });
+  }, [tick]);
+
+  // Generate heatmap dynamically from the locations and severity of active verified incidents
+  const dynamicRiskRegions: RiskOverlayRegion[] = useMemo(() => {
+    const activeVerified = dynamicMarkers.filter((m) => m.status !== 'Resolved' && m.active);
+    return activeVerified.map((marker) => {
+      const isCritical = marker.risk === 'Critical';
+      const isHigh = marker.risk === 'High';
+      const isMod = marker.risk === 'Moderate';
+      const color = isCritical ? '#EF4444' : isHigh ? '#F97316' : isMod ? '#EAB308' : '#3B82F6';
+      const radius = isCritical ? 2400 : isHigh ? 1800 : isMod ? 1400 : 1000;
+      const threatScore = isCritical ? 95 : isHigh ? 84 : isMod ? 68 : 45;
+
+      return {
+        id: `heatmap-zone-${marker.id}`,
+        name: `${marker.title || marker.type} — Heatmap Zone`,
+        center: marker.coordinates,
+        radius,
+        color,
+        fillOpacity: isCritical ? 0.32 : isHigh ? 0.25 : 0.18,
+        risk: marker.risk,
+        threatScore,
+        activeIncidents: 1,
+        recommendation: marker.details?.recommendedActions?.[0] || 'Maintain continuous drone surveillance and perimeter check.',
+      };
+    });
+  }, [dynamicMarkers]);
+
+  const dynamicAISummary = useMemo(() => {
+    const activeMarkers = dynamicMarkers.filter((m) => m.active && m.status !== 'Resolved');
+    const activeCount = activeMarkers.length;
+    if (activeCount === 0) {
+      return INITIAL_AI_SUMMARY;
+    }
+    const maxRiskMarker =
+      activeMarkers.find((m) => m.risk === 'Critical') ||
+      activeMarkers.find((m) => m.risk === 'High') ||
+      activeMarkers[0];
+    const threatScore = maxRiskMarker?.risk === 'Critical' ? 95 : maxRiskMarker?.risk === 'High' ? 84 : 62;
+    return {
+      overallThreat: threatScore,
+      threatStatus: maxRiskMarker?.risk || 'Moderate',
+      primaryHotspot: maxRiskMarker?.regionBlock || 'Operational Sector',
+      highestRiskRegion: maxRiskMarker?.regionBlock || 'Operational Sector',
+      monitoredRegionsCount: 12,
+      activeIncidentsCount: activeCount,
+      recommendation:
+        maxRiskMarker?.details?.recommendedActions?.join('. ') ||
+        'Maintain active field unit deployment and continue perimeter monitoring.',
+      updatedAgo: maxRiskMarker?.timestamp || 'Just now',
+    };
+  }, [dynamicMarkers]);
+
+  useEffect(() => {
+    if (dynamicMarkers.length > 0) {
+      const incidentFeeds: TelemetryFeedItem[] = dynamicMarkers.map((m) => ({
+        id: `feed-inc-${m.id}`,
+        time: m.timestamp.includes(':')
+          ? m.timestamp
+          : new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }),
+        title: `${m.title} verified`,
+        description:
+          m.details?.timeline?.[0]?.text ||
+          `Verified emergency in ${m.locationName}. AI confidence ${m.details.aiVerification}%.`,
+        type: m.type,
+        region: m.regionBlock,
+        verified: true,
+      }));
+      setFeedItems((prev) => {
+        const sims = prev.filter((item) => item.id.startsWith('feed-sim-'));
+        return [...sims, ...incidentFeeds];
+      });
+    } else {
+      setFeedItems((prev) => prev.filter((item) => item.id.startsWith('feed-sim-')));
+    }
+  }, [dynamicMarkers]);
+
   // Inspect navigation state / query string to support direct focus from Dashboard -> Regional Risk Intelligence
   useEffect(() => {
     const state = location.state as { focusBlock?: string; focusCoords?: [number, number] } | null;
@@ -52,8 +217,9 @@ export const LiveMapPage: React.FC = () => {
     const regionParam = queryParams.get('region') || state?.focusBlock;
 
     if (regionParam) {
-      // Find matching region in RISK_OVERLAY_REGIONS
-      const matchedRegion = RISK_OVERLAY_REGIONS.find(
+      const matchedRegion = dynamicRiskRegions.find(
+        (r) => r.name.toLowerCase().includes(regionParam.toLowerCase()) || r.id.includes(regionParam.toLowerCase())
+      ) || RISK_OVERLAY_REGIONS.find(
         (r) => r.name.toLowerCase().includes(regionParam.toLowerCase()) || r.id.includes(regionParam.toLowerCase())
       );
 
@@ -61,10 +227,9 @@ export const LiveMapPage: React.FC = () => {
         setTargetCoords(matchedRegion.center);
         setTargetZoom(14);
         setFocusedBlock(matchedRegion.name);
-        setIsAISummaryOpen(true); // Open AI Summary when focused from Dashboard
+        setIsAISummaryOpen(true);
 
-        // Optionally open incident intelligence for first active incident inside that block
-        const firstIncident = markers.find((m) => m.regionBlock.toLowerCase().includes(matchedRegion.id.replace('block-', 'block ')));
+        const firstIncident = dynamicMarkers.find((m) => m.regionBlock.toLowerCase().includes(matchedRegion.id.replace('heatmap-zone-', '')));
         if (firstIncident) {
           setSelectedMarker(firstIncident);
         }
@@ -73,13 +238,13 @@ export const LiveMapPage: React.FC = () => {
         setTargetZoom(15);
       }
     }
-  }, [location, markers]);
+  }, [location, dynamicMarkers, dynamicRiskRegions]);
 
   // Filter & Layer logic
   const filteredMarkers = useMemo(() => {
-    return markers.filter((marker) => {
+    return dynamicMarkers.filter((marker) => {
       // 1. Check layer toggle state
-      if (!layerState[marker.type]) return false;
+      if (layerState[marker.type] === false) return false;
 
       // 2. Check disaster type dropdown
       if (filterState.disasterType !== 'all' && marker.type !== filterState.disasterType) {
@@ -91,8 +256,11 @@ export const LiveMapPage: React.FC = () => {
         return false;
       }
 
-      // 4. Check verification filter
-      if (filterState.verification !== 'all' && marker.status !== filterState.verification) {
+      // 4. Check verification filter / active layer separation
+      if (filterState.verification === 'all' || filterState.verification === 'Verified') {
+        // Active layer hides resolved markers unless explicitly asked for Resolved status
+        if (marker.status === 'Resolved') return false;
+      } else if (marker.status !== filterState.verification) {
         return false;
       }
 
@@ -110,7 +278,7 @@ export const LiveMapPage: React.FC = () => {
 
       return true;
     });
-  }, [markers, layerState, filterState]);
+  }, [dynamicMarkers, layerState, filterState]);
 
   // Handlers
   const handleFilterChange = (updates: Partial<FilterState>) => {
@@ -138,17 +306,7 @@ export const LiveMapPage: React.FC = () => {
   const handleRefreshTelemetry = () => {
     setIsRefreshing(true);
     setTimeout(() => {
-      // Simulate timestamp update or ping on markers
-      setMarkers((prev) =>
-        prev.map((m) =>
-          m.active
-            ? {
-                ...m,
-                timestamp: 'Live (' + new Date().toLocaleTimeString('en-US', { hour12: false }) + ')',
-              }
-            : m
-        )
-      );
+      setTick((t) => t + 1);
       setIsRefreshing(false);
     }, 600);
   };
@@ -206,7 +364,7 @@ export const LiveMapPage: React.FC = () => {
 
   const handleFeedItemClick = (item: TelemetryFeedItem) => {
     // Find if there's a marker matching this region or type and select it
-    const match = markers.find(
+    const match = dynamicMarkers.find(
       (m) => m.type === item.type || m.regionBlock.toLowerCase().includes(item.region.toLowerCase())
     );
     if (match) {
@@ -219,7 +377,7 @@ export const LiveMapPage: React.FC = () => {
   return (
     <div className="w-full min-h-full flex flex-col select-none relative pb-12">
       {/* Mission Control Header */}
-      <MissionHeader monitoredRegionsCount={RISK_OVERLAY_REGIONS.length * 6} />
+      <MissionHeader monitoredRegionsCount={dynamicRiskRegions.length * 4 || 12} />
 
       {/* Modern Map Toolbar */}
       <MapToolbar
@@ -268,7 +426,7 @@ export const LiveMapPage: React.FC = () => {
           onMarkerClick={(marker) => setSelectedMarker(marker)}
           showRiskOverlay={showRiskOverlay}
           onToggleRiskOverlay={() => setShowRiskOverlay(!showRiskOverlay)}
-          riskRegions={RISK_OVERLAY_REGIONS}
+          riskRegions={dynamicRiskRegions}
           targetCoords={targetCoords}
           targetZoom={targetZoom}
           onRegionClick={handleRegionClick}
@@ -278,7 +436,7 @@ export const LiveMapPage: React.FC = () => {
         <AISummaryDrawer
           isOpen={isAISummaryOpen}
           onToggle={() => setIsAISummaryOpen(!isAISummaryOpen)}
-          summary={INITIAL_AI_SUMMARY}
+          summary={dynamicAISummary}
           focusedBlock={focusedBlock}
           selectedIncident={selectedMarker}
         />

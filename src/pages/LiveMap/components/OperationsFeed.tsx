@@ -138,6 +138,16 @@ export const OperationsFeed: React.FC<OperationsFeedProps> = ({
             })}
           </AnimatePresence>
         </div>
+
+        {filteredFeed.length === 0 && (
+          <div className="p-8 text-center border border-dashed border-[#E5E7EB] rounded-2xl bg-[#F8FAFC] mt-2">
+            <Radio className="w-8 h-8 text-[#94A3B8] mx-auto mb-2 opacity-50 animate-pulse" />
+            <p className="text-xs font-bold text-[#111827]">No Telemetry Events Available</p>
+            <p className="text-[11px] text-[#6B7280] mt-0.5">
+              Live telemetry stream is active and awaiting verified field dispatches, sensor triggers, or simulated events.
+            </p>
+          </div>
+        )}
       </div>
     </div>
   );

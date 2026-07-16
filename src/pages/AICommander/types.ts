@@ -34,6 +34,7 @@ export interface AICommanderIncidentData {
   reasoningTimeline?: ReasoningEventData[];
   predictionData?: PredictionEngineData;
   recommendations?: RecommendationActionData[];
+  suggestedPrompts?: string[];
 }
 
 export interface AIConfidenceAnalysisData {

@@ -82,11 +82,11 @@ export const FilterControls: React.FC<FilterControlsProps> = ({
               </div>
             </div>
 
-            {/* Verification Status Filter */}
+            {/* Verification Status Filter / Active vs Resolved Layer */}
             <div>
-              <label className="text-xs font-bold text-[#111827] block mb-2">AI & Drone Verification Status</label>
-              <div className="grid grid-cols-4 gap-1.5">
-                {(['all', 'Verified', 'Pending', 'Rejected'] as Array<'all' | VerificationStatus>).map((status) => {
+              <label className="text-xs font-bold text-[#111827] block mb-2">Operational Map Layers (Active vs Resolved)</label>
+              <div className="grid grid-cols-3 gap-2">
+                {(['all', 'Verified', 'Resolved'] as Array<'all' | VerificationStatus>).map((status) => {
                   const isSelected = filterState.verification === status;
                   return (
                     <button
@@ -98,7 +98,7 @@ export const FilterControls: React.FC<FilterControlsProps> = ({
                           : 'bg-[#F6F7FB] text-[#6B7280] border-[#E5E7EB] hover:bg-[#E5E7EB]/50'
                       }`}
                     >
-                      {status === 'all' ? 'All' : status}
+                      {status === 'all' ? 'Active Incidents' : status === 'Verified' ? 'Verified Only' : 'Resolved Incidents'}
                     </button>
                   );
                 })}

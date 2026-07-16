@@ -1,8 +1,7 @@
 import React from 'react';
-import { Marker } from 'react-leaflet';
+import { Marker, Popup } from 'react-leaflet';
 import L from 'leaflet';
 import type { MapMarkerData, MarkerType } from '../types';
-import { MARKER_TYPE_CONFIG } from '../mockMapData';
 
 interface MarkerLayerProps {
   markers: MapMarkerData[];
@@ -41,11 +40,22 @@ const getMarkerSvgString = (type: MarkerType): string => {
 };
 
 const createCustomDivIcon = (marker: MapMarkerData, isSelected: boolean) => {
-  const config = MARKER_TYPE_CONFIG[marker.type] || { color: '#111827', bgColor: 'bg-gray-800', borderColor: 'border-gray-900' };
+  // Color the marker dynamically based on severity / risk
+  let severityColor = '#3B82F6'; // default / Low
+  if (marker.status === 'Resolved') {
+    severityColor = '#6B7280';
+  } else if (marker.risk === 'Critical') {
+    severityColor = '#EF4444';
+  } else if (marker.risk === 'High') {
+    severityColor = '#F97316';
+  } else if (marker.risk === 'Moderate') {
+    severityColor = '#EAB308';
+  }
+
   const svgString = getMarkerSvgString(marker.type);
 
   const activePulseHtml = marker.active
-    ? `<div class="animate-ping absolute -inset-1.5 rounded-full opacity-60" style="background-color: ${config.color};"></div>`
+    ? `<div class="animate-ping absolute -inset-1.5 rounded-full opacity-60" style="background-color: ${severityColor};"></div>`
     : '';
 
   const selectedRingHtml = isSelected
@@ -60,7 +70,7 @@ const createCustomDivIcon = (marker: MapMarkerData, isSelected: boolean) => {
     <div class="relative flex items-center justify-center transition-all duration-300 transform hover:scale-125 group cursor-pointer" style="width: 38px; height: 38px;">
       ${activePulseHtml}
       ${selectedRingHtml}
-      <div class="relative z-10 w-full h-full ${shapeClass} flex items-center justify-center text-white shadow-lg border-2 border-white transition-all duration-200 group-hover:shadow-2xl" style="background-color: ${config.color};">
+      <div class="relative z-10 w-full h-full ${shapeClass} flex items-center justify-center text-white shadow-lg border-2 border-white transition-all duration-200 group-hover:shadow-2xl" style="background-color: ${severityColor};">
         ${svgString}
       </div>
       <!-- Hover Tooltip Label -->
@@ -89,7 +99,65 @@ export const MarkerLayer: React.FC<MarkerLayerProps> = ({ markers, selectedMarke
           eventHandlers={{
             click: () => onMarkerClick(marker),
           }}
-        />
+        >
+          <Popup className="custom-incident-popup font-sans">
+            <div className="p-2.5 min-w-[210px] select-none text-[#111827]">
+              <div className="flex items-center justify-between border-b border-[#E5E7EB] pb-2 mb-2.5">
+                <span className="font-mono text-[11px] font-extrabold text-[#2563EB] bg-[#EFF6FF] px-2 py-0.5 rounded border border-[#BFDBFE]">
+                  {marker.id}
+                </span>
+                <span
+                  className={`text-[10px] font-bold px-2 py-0.5 rounded-full uppercase font-mono ${
+                    marker.status === 'Resolved'
+                      ? 'bg-[#F3F4F6] text-[#6B7280]'
+                      : marker.risk === 'Critical'
+                      ? 'bg-[#FEE2E2] text-[#EF4444]'
+                      : marker.risk === 'High'
+                      ? 'bg-[#FFEDD5] text-[#F97316]'
+                      : 'bg-[#FEF9C3] text-[#CA8A04]'
+                  }`}
+                >
+                  {marker.status}
+                </span>
+              </div>
+
+              <div className="space-y-1.5 text-xs">
+                <div className="flex justify-between items-center gap-2">
+                  <span className="text-[#6B7280] font-medium">Incident Type:</span>
+                  <span className="font-bold text-[#111827] capitalize">{marker.type}</span>
+                </div>
+                <div className="flex justify-between items-center gap-2">
+                  <span className="text-[#6B7280] font-medium">AI Confidence:</span>
+                  <span className="font-bold text-emerald-600 font-mono">{marker.details?.aiVerification || 95}%</span>
+                </div>
+                <div className="flex justify-between items-center gap-2">
+                  <span className="text-[#6B7280] font-medium">Severity:</span>
+                  <span
+                    className={`font-bold ${
+                      marker.risk === 'Critical'
+                        ? 'text-[#EF4444]'
+                        : marker.risk === 'High'
+                        ? 'text-[#F97316]'
+                        : marker.risk === 'Moderate'
+                        ? 'text-[#CA8A04]'
+                        : 'text-[#3B82F6]'
+                    }`}
+                  >
+                    {marker.risk}
+                  </span>
+                </div>
+                <div className="flex justify-between items-center gap-2">
+                  <span className="text-[#6B7280] font-medium">Timestamp:</span>
+                  <span className="font-mono text-[#4B5563] text-[11px]">{marker.timestamp}</span>
+                </div>
+              </div>
+
+              <div className="mt-3 pt-2 border-t border-[#E5E7EB] flex items-center justify-between text-[11px] text-[#3B82F6] font-semibold cursor-pointer hover:underline" onClick={() => onMarkerClick(marker)}>
+                <span>View Intelligence Node →</span>
+              </div>
+            </div>
+          </Popup>
+        </Marker>
       ))}
     </>
   );

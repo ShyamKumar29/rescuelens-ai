@@ -1,7 +1,7 @@
 import React from 'react';
 import { Users, Truck, Clock, MapPin, ShieldAlert, ArrowRight, CheckCircle2, Wrench } from 'lucide-react';
 import type { Team } from '../../../types';
-import { getMissionById, getVehicleById } from '../../../services/resourceService';
+import { getMissionById, getVehicleById, getActiveIncidents } from '../../../services/resourceService';
 
 interface TeamCardsGridProps {
   teams: Team[];
@@ -42,17 +42,36 @@ export const TeamCardsGrid: React.FC<TeamCardsGridProps> = ({
     }
   };
 
+  const activeIncidents = getActiveIncidents();
+
   return (
     <div className="w-full grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 select-none">
       {teams.map((team) => {
         const mission = team.currentMissionId ? getMissionById(team.currentMissionId) : null;
         const vehicle = team.assignedVehicleId ? getVehicleById(team.assignedVehicleId) : null;
+        const recommendedByIncident = activeIncidents.find((inc) => inc.recommendedTeamIds?.includes(team.id));
 
         return (
           <div
             key={team.id}
-            className="bg-[#FFFFFF] rounded-2xl border border-[#E5E7EB] p-5 shadow-xs hover:shadow-md transition-all duration-200 flex flex-col justify-between gap-4 group"
+            className={
+              recommendedByIncident
+                ? 'bg-red-50/30 rounded-2xl border-2 border-red-500 p-5 shadow-sm hover:shadow-md transition-all duration-200 flex flex-col justify-between gap-4 group relative overflow-hidden'
+                : 'bg-[#FFFFFF] rounded-2xl border border-[#E5E7EB] p-5 shadow-xs hover:shadow-md transition-all duration-200 flex flex-col justify-between gap-4 group'
+            }
           >
+            {recommendedByIncident ? (
+              <div className="bg-red-600 text-white text-[11px] font-bold px-3.5 py-1.5 rounded-t-xl -mt-5 -mx-5 mb-1 flex items-center justify-between shadow-2xs">
+                <span className="flex items-center gap-1.5">
+                  <ShieldAlert className="w-3.5 h-3.5 animate-pulse" />
+                  Recommended for Deployment ({recommendedByIncident.type})
+                </span>
+                <span className="text-[10px] bg-red-700 px-1.5 py-0.5 rounded font-mono">
+                  Priority 1
+                </span>
+              </div>
+            ) : null}
+
             {/* Top Row: Header */}
             <div className="flex items-start justify-between gap-2 border-b border-[#E5E7EB]/80 pb-3.5">
               <div className="flex flex-col items-start gap-0.5">

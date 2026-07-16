@@ -20,6 +20,7 @@ import {
   sortSheltersByCapacity,
   dispatchTeam as serviceDispatchTeam,
   getTeamById,
+  subscribeToDataChanges,
 } from '../../services/resourceService';
 
 import { OperationalAssetsHeader } from './components/OperationalAssetsHeader';
@@ -50,6 +51,16 @@ export const OperationalAssetsPage: React.FC = () => {
   // Simulation Feedback & Re-render trigger
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [refreshTrigger, setRefreshTrigger] = useState<number>(0);
+
+  useEffect(() => {
+    const unsubscribe = subscribeToDataChanges(() => setRefreshTrigger((t) => t + 1));
+    const handleEvent = () => setRefreshTrigger((t) => t + 1);
+    window.addEventListener('rescuelens-data-change', handleEvent);
+    return () => {
+      unsubscribe();
+      window.removeEventListener('rescuelens-data-change', handleEvent);
+    };
+  }, []);
 
   // ============================================================================
   // FUTURE-READY ARCHITECTURE: Inspect navigation state from AI Commander

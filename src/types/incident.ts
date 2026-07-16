@@ -1,14 +1,14 @@
 export interface Incident {
   id: string;
   title: string;
-  type: 'Flood' | 'Wildfire' | 'Landslide' | 'Earthquake' | 'Industrial Accident' | 'Severe Storm';
+  type: 'Flood' | 'Wildfire' | 'Landslide' | 'Earthquake' | 'Industrial Accident' | 'Severe Storm' | string;
   regionBlock: string; // e.g., 'River Basin', 'Forest East', 'Hill Sector'
   coordinates: {
     lat: number;
     lng: number;
   };
-  status: 'Critical' | 'Active' | 'Contained' | 'Resolved';
-  severityLevel: 1 | 2 | 3 | 4 | 5; // 5 is maximum emergency state
+  status: 'Critical' | 'Active' | 'Contained' | 'Resolved' | string;
+  severityLevel: 1 | 2 | 3 | 4 | 5 | number; // 5 is maximum emergency state
   aiConfidence: number; // percentage 0-100
   threatScore: number; // percentage 0-100
   recommendedTeamIds: string[]; // Team IDs
@@ -20,4 +20,5 @@ export interface Incident {
   startTime: string;
   lastUpdated: string;
   description: string;
+  recommendedActions?: string[];
 }

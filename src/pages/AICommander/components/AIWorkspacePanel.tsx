@@ -1,37 +1,81 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Bot, Sparkles, MessageSquare, ShieldCheck } from 'lucide-react';
+import { Bot, Sparkles, MessageSquare, ShieldCheck, RotateCcw } from 'lucide-react';
 import type { SuggestedActionItem } from '../types';
 import { SuggestedPromptList } from './SuggestedPromptList';
 import { ChatInput } from './ChatInput';
+import { getActiveIncidents, subscribeToDataChanges } from '../../../services/resourceService';
 
 interface AIWorkspacePanelProps {
   onTriggerAction?: (actionLabel: string) => void;
 }
 
-const DEFAULT_SUGGESTED_ACTIONS: SuggestedActionItem[] = [
-  { id: 'act-1', label: 'Why is confidence 96%?' },
-  { id: 'act-2', label: 'Explain satellite evidence' },
-  { id: 'act-3', label: 'Predict flood spread' },
-  { id: 'act-4', label: 'Generate evacuation plan' },
-  { id: 'act-5', label: 'Summarize for NGOs' },
-  { id: 'act-6', label: 'Generate public alert' },
-];
-
 export const AIWorkspacePanel: React.FC<AIWorkspacePanelProps> = ({ onTriggerAction }) => {
+  const [, setTick] = useState(0);
+
+  useEffect(() => {
+    const unsubscribe = subscribeToDataChanges(() => setTick((t) => t + 1));
+    const handleEvent = () => setTick((t) => t + 1);
+    window.addEventListener('rescuelens-data-change', handleEvent);
+    return () => {
+      unsubscribe();
+      window.removeEventListener('rescuelens-data-change', handleEvent);
+    };
+  }, []);
+
+  const activeIncidents = getActiveIncidents();
+  const topIncident = activeIncidents[0] || null;
+
+  const initialGreetingText = topIncident
+    ? `I've analyzed the ${topIncident.title || topIncident.type + ' emergency'} and prepared tactical recommendations.`
+    : "I am conducting continuous autonomous surveillance across all regional sectors. Currently, zero verified emergency incidents require tactical intervention. How can I assist you with operational staging or predictive modeling today?";
+
+  const activeSuggestedActions: SuggestedActionItem[] = topIncident
+    ? [
+        { id: 'act-1', label: `Why is confidence ${topIncident.aiConfidence || 96}%?` },
+        { id: 'act-2', label: 'Explain satellite & sensor evidence' },
+        { id: 'act-3', label: `Predict ${topIncident.type.toLowerCase()} spread` },
+        { id: 'act-4', label: 'Generate evacuation & staging plan' },
+        { id: 'act-5', label: 'Summarize for NGO coordination' },
+        { id: 'act-6', label: 'Generate public emergency alert' },
+      ]
+    : [
+        { id: 'act-1', label: 'Run Sector 4 levee simulation' },
+        { id: 'act-2', label: 'Check hospital ED surge readiness' },
+        { id: 'act-3', label: 'Inspect staging asset capacity' },
+        { id: 'act-4', label: 'Review auto-verification rules' },
+      ];
+
   const [chatHistory, setChatHistory] = useState<Array<{ id: string; sender: 'user' | 'ai'; text: string; time: string }>>([
     {
       id: 'greeting-1',
       sender: 'ai',
-      text: "I've analyzed the current incident and prepared recommendations.",
+      text: initialGreetingText,
       time: 'Just now',
     },
   ]);
+  const [hasStartedConversation, setHasStartedConversation] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (!hasStartedConversation) {
+      setChatHistory([
+        {
+          id: 'greeting-1',
+          sender: 'ai',
+          text: initialGreetingText,
+          time: 'Just now',
+        },
+      ]);
+    }
+  }, [initialGreetingText, hasStartedConversation]);
 
   const handleSendMessageOrPrompt = (text: string) => {
     const newMsgId = `user-${Date.now()}`;
     const nowStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
     
+    // Hide suggested actions/queries cleanly with fade + collapse
+    setHasStartedConversation(true);
+
     // Add user query
     setChatHistory((prev) => [...prev, { id: newMsgId, sender: 'user', text, time: nowStr }]);
 
@@ -69,6 +113,18 @@ export const AIWorkspacePanel: React.FC<AIWorkspacePanelProps> = ({ onTriggerAct
     }, 450);
   };
 
+  const handleResetConversation = () => {
+    setChatHistory([
+      {
+        id: 'greeting-1',
+        sender: 'ai',
+        text: initialGreetingText,
+        time: 'Just now',
+      },
+    ]);
+    setHasStartedConversation(false);
+  };
+
   return (
     <motion.div
       initial={{ opacity: 0, x: 16 }}
@@ -97,8 +153,23 @@ export const AIWorkspacePanel: React.FC<AIWorkspacePanelProps> = ({ onTriggerAct
             </p>
           </div>
         </div>
-        <div className="p-2 rounded-xl bg-white shadow-2xs border border-[#E2E8F0] text-[#374151]" title="Verified Neural AI">
-          <ShieldCheck className="w-5 h-5 text-emerald-600" />
+        <div className="flex items-center gap-2">
+          {hasStartedConversation && (
+            <motion.button
+              initial={{ opacity: 0, scale: 0.9 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.9 }}
+              onClick={handleResetConversation}
+              title="Start New Conversation"
+              className="px-2.5 py-1.5 rounded-xl bg-white hover:bg-[#F8FAFC] shadow-2xs border border-[#E2E8F0] text-[#6B7280] hover:text-[#111827] transition-all cursor-pointer flex items-center gap-1.5 text-[11px] font-semibold"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">New Chat</span>
+            </motion.button>
+          )}
+          <div className="p-2 rounded-xl bg-white shadow-2xs border border-[#E2E8F0] text-[#374151]" title="Verified Neural AI">
+            <ShieldCheck className="w-5 h-5 text-emerald-600" />
+          </div>
         </div>
       </div>
 
@@ -147,10 +218,23 @@ export const AIWorkspacePanel: React.FC<AIWorkspacePanelProps> = ({ onTriggerAct
 
       {/* Suggested Actions Pill List & Chat Input (Fixed at bottom) */}
       <div className="shrink-0 pt-4 border-t border-[#E2E8F0]">
-        <SuggestedPromptList
-          prompts={DEFAULT_SUGGESTED_ACTIONS}
-          onSelectPrompt={(item) => handleSendMessageOrPrompt(item.label)}
-        />
+        <AnimatePresence initial={false}>
+          {!hasStartedConversation && (
+            <motion.div
+              key="suggestions-section"
+              initial={{ opacity: 0, height: 0, marginBottom: 0 }}
+              animate={{ opacity: 1, height: 'auto', marginBottom: 16 }}
+              exit={{ opacity: 0, height: 0, marginBottom: 0 }}
+              transition={{ duration: 0.3, ease: [0.4, 0, 0.2, 1] }}
+              className="overflow-hidden"
+            >
+              <SuggestedPromptList
+                prompts={activeSuggestedActions}
+                onSelectPrompt={(item) => handleSendMessageOrPrompt(item.label)}
+              />
+            </motion.div>
+          )}
+        </AnimatePresence>
         <ChatInput
           onSendMessage={(text) => handleSendMessageOrPrompt(text)}
           placeholder="Ask AI anything about this incident..."

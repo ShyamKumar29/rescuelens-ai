@@ -53,6 +53,16 @@ export const RecommendationPanel: React.FC<RecommendationPanelProps> = ({
           .map((item) => (
             <RecommendationCard key={item.id} item={item} />
           ))}
+
+        {recommendations.length === 0 && (
+          <div className="p-8 text-center border border-dashed border-[#E5E7EB] rounded-2xl bg-[#F8FAFC]">
+            <ShieldCheck className="w-8 h-8 text-[#94A3B8] mx-auto mb-2 opacity-50" />
+            <p className="text-sm font-bold text-[#111827]">No Active Tactical Directives — Surveillance Standby</p>
+            <p className="text-xs text-[#6B7280] mt-1 max-w-md mx-auto">
+              Zero verified emergency incidents detected. When an incident is verified with confidence &ge; 90%, XAI neural synthesis will automatically generate ranked response directives.
+            </p>
+          </div>
+        )}
       </div>
     </motion.div>
   );

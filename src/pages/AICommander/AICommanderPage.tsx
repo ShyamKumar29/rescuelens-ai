@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import type { AICommanderIncidentData } from './types';
@@ -13,14 +13,26 @@ import { ReasoningTimeline } from './components/ReasoningTimeline';
 import { PredictionEngine } from './components/PredictionEngine';
 import { RecommendationPanel } from './components/RecommendationPanel';
 import { REUSABLE_SIMULATION_INCIDENT } from './mockSimulationData';
+import { getActiveIncidents, subscribeToDataChanges } from '../../services/resourceService';
 
 const DEFAULT_MOCK_INCIDENT: AICommanderIncidentData = REUSABLE_SIMULATION_INCIDENT;
 
 export const AICommanderPage: React.FC = () => {
   const location = useLocation();
   const [isConfidenceDrawerOpen, setIsConfidenceDrawerOpen] = useState<boolean>(false);
+  const [, setTick] = useState(0);
 
-  // Inspect React Router navigation state passed from Mission Control or other pages
+  useEffect(() => {
+    const unsubscribe = subscribeToDataChanges(() => setTick((t) => t + 1));
+    const handleEvent = () => setTick((t) => t + 1);
+    window.addEventListener('rescuelens-data-change', handleEvent);
+    return () => {
+      unsubscribe();
+      window.removeEventListener('rescuelens-data-change', handleEvent);
+    };
+  }, []);
+
+  // Inspect React Router navigation state or live store
   const incidentData: AICommanderIncidentData = useMemo(() => {
     const state = location.state as {
       selectedIncident?: {
@@ -35,7 +47,59 @@ export const AICommanderPage: React.FC = () => {
       focusedBlock?: string | null;
     } | null;
 
-    if (state?.selectedIncident) {
+    const activeIncidents = getActiveIncidents();
+    const liveInc = state?.selectedIncident?.id
+      ? activeIncidents.find((i) => i.id === state.selectedIncident!.id) || activeIncidents[0]
+      : activeIncidents[0];
+
+    if (liveInc) {
+      const typeStr = liveInc.type;
+      const riskStr = liveInc.status === 'Critical' ? 'Critical' : liveInc.severityLevel >= 4 ? 'High' : 'Moderate';
+      const threatNum = liveInc.threatScore || (riskStr === 'Critical' ? 95 : 82);
+
+      const dynamicRecs = (liveInc.recommendedActions && liveInc.recommendedActions.length > 0
+        ? liveInc.recommendedActions
+        : [
+            `Deploy ${liveInc.recommendedTeamIds?.[0] || 'Tactical Team'} to ${liveInc.regionBlock}`,
+            `Coordinate shelter evacuation via ${liveInc.assignedShelterIds?.[0] || 'Central Shelter'}`,
+            'Run continuous drone thermal and optical scan along perimeter',
+          ]
+      ).map((actionText: string, idx: number) => ({
+        id: `rec-dyn-${liveInc.id}-${idx + 1}`,
+        priority: idx + 1,
+        title: actionText,
+        reason: `Synthesized by AI Neural Engine based on ${liveInc.type} threat signature in ${liveInc.regionBlock}.`,
+        executionTime: idx === 0 ? 'Immediate' : idx === 1 ? '4 minutes' : '10 minutes',
+        estimatedImpact: idx === 0 ? 'High (Secures perimeter & response route)' : 'Critical (Mitigates casualty risk)',
+        confidence: liveInc.aiConfidence || 95,
+        eta: idx === 0 ? '6 minutes' : '12 minutes',
+        whyReasoning: {
+          distance: `${4 + idx * 2} km`,
+          travelTime: `${6 + idx * 3} minutes`,
+          availability: '100%',
+          nearestAlternative: `${12 + idx * 4} minutes`,
+          confidenceText: `${liveInc.aiConfidence || 95}%`,
+          detailedAnalysis: `Tactical response directive synthesized for ${actionText}. Deploying staging units to ${liveInc.regionBlock} mitigates projected emergency risk and resource bottleneck.`,
+        },
+      }));
+
+      return {
+        ...DEFAULT_MOCK_INCIDENT,
+        id: liveInc.id,
+        type: typeStr,
+        title: liveInc.title || `${typeStr} Operation`,
+        location: liveInc.regionBlock || state?.focusedBlock || 'Operational Sector',
+        threatScore: threatNum,
+        threatLevel: riskStr as 'Critical' | 'High' | 'Moderate' | 'Low',
+        confidence: liveInc.aiConfidence || 96,
+        affectedPopulation: liveInc.affectedPopulationEstimated || 14200,
+        status: 'Verified',
+        lastUpdated: liveInc.lastUpdated || 'Just now',
+        aiProcessingStatus: 'Completed',
+        overviewText: liveInc.description || `Synthesized AI telemetry confirms escalating ${typeStr.toLowerCase()} conditions across ${liveInc.regionBlock}. Multi-layered sensor triangulation indicates high probability of localized disruption requiring immediate tactical coordination and resource staging.`,
+        recommendations: dynamicRecs,
+      };
+    } else if (state?.selectedIncident) {
       const inc = state.selectedIncident;
       const typeStr = inc.type
         ? inc.type.charAt(0).toUpperCase() + inc.type.slice(1).replace('-', ' ')
@@ -70,7 +134,7 @@ export const AICommanderPage: React.FC = () => {
     }
 
     return DEFAULT_MOCK_INCIDENT;
-  }, [location.state]);
+  }, [location.state, getActiveIncidents]);
 
   return (
     <div className="w-full min-h-[calc(100vh-80px)] bg-[#F8FAFC] pb-16 pt-6 px-4 sm:px-6 lg:px-8 flex flex-col select-none">

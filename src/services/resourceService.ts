@@ -1,13 +1,10 @@
 import {
-  mockIncidents,
-  mockMissions,
   mockTeams,
   mockVehicles,
   mockShelters,
   mockHospitals,
   mockEquipment,
   mockPersonnel,
-  mockAlerts,
 } from '../mockData/operationalAssets';
 import type {
   Incident,
@@ -33,17 +30,61 @@ import type {
  */
 class ResourceServiceClass {
   // ============================================================================
-  // INTERNAL STATE STORES (Initialized from Relational Mock Database)
+  // INTERNAL STATE STORES (Initialized clean with zero incidents/deployments)
   // ============================================================================
-  private incidents: Incident[] = [...mockIncidents];
-  private missions: Mission[] = [...mockMissions];
-  private teams: Team[] = [...mockTeams];
-  private vehicles: Vehicle[] = [...mockVehicles];
-  private shelters: Shelter[] = [...mockShelters];
-  private hospitals: Hospital[] = [...mockHospitals];
-  private equipment: Equipment[] = [...mockEquipment];
+  private incidents: Incident[] = [];
+  private missions: Mission[] = [];
+  private teams: Team[] = mockTeams.map((t) => ({
+    ...t,
+    status: 'Available' as const,
+    currentMissionId: null,
+    assignedIncidentId: null,
+  }));
+  private vehicles: Vehicle[] = mockVehicles.map((v) => ({
+    ...v,
+    status: 'Available' as const,
+    assignedTeamId: null,
+    assignedMissionId: null,
+  }));
+  private shelters: Shelter[] = mockShelters.map((s) => ({
+    ...s,
+    currentOccupancy: 0,
+    assignedTeamIds: [],
+    assignedIncidentIds: [],
+  }));
+  private hospitals: Hospital[] = mockHospitals.map((h) => ({
+    ...h,
+    assignedIncidentIds: [],
+  }));
+  private equipment: Equipment[] = mockEquipment.map((e) => ({
+    ...e,
+    availability: 'Available' as const,
+    assignedTeamId: null,
+    currentMissionId: null,
+  }));
   private personnel: Personnel[] = [...mockPersonnel];
-  private alerts: Alert[] = [...mockAlerts];
+  private alerts: Alert[] = [];
+  private listeners: Array<() => void> = [];
+
+  public subscribe(listener: () => void): () => void {
+    this.listeners.push(listener);
+    return () => {
+      this.listeners = this.listeners.filter((l) => l !== listener);
+    };
+  }
+
+  public notifyListeners(): void {
+    this.listeners.forEach((l) => {
+      try {
+        l();
+      } catch (e) {
+        console.error('Listener error:', e);
+      }
+    });
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('rescuelens-data-change', { detail: { timestamp: Date.now() } }));
+    }
+  }
 
   // ============================================================================
   // 1. INCIDENTS (Grouped Queries, Search, Filter & Sort)
@@ -459,6 +500,7 @@ class ResourceServiceClass {
       });
     }
 
+    this.notifyListeners();
     return { ...team };
   }
 
@@ -494,6 +536,7 @@ class ResourceServiceClass {
       });
     }
 
+    this.notifyListeners();
     return { team: { ...team }, mission: { ...mission } };
   }
 
@@ -542,6 +585,7 @@ class ResourceServiceClass {
       }
     });
 
+    this.notifyListeners();
     return { ...mission };
   }
 
@@ -566,6 +610,7 @@ class ResourceServiceClass {
       }
     }
 
+    this.notifyListeners();
     return { ...team };
   }
 
@@ -591,6 +636,7 @@ class ResourceServiceClass {
     vehicle.assignedMissionId = team.currentMissionId;
     vehicle.status = team.status === 'En Route' || team.status === 'Busy' ? 'Dispatched' : 'In Use';
 
+    this.notifyListeners();
     return { team: { ...team }, vehicle: { ...vehicle } };
   }
 
@@ -609,6 +655,7 @@ class ResourceServiceClass {
     equipment.currentMissionId = team.currentMissionId;
     equipment.availability = team.status === 'Available' ? 'Reserved' : 'Deployed';
 
+    this.notifyListeners();
     return { team: { ...team }, equipment: { ...equipment } };
   }
 
@@ -618,6 +665,7 @@ class ResourceServiceClass {
       if (existing) {
         existing.status = 'Active';
         existing.alertTimestamp = new Date().toISOString();
+        this.notifyListeners();
         return { ...existing };
       }
       return null;
@@ -652,6 +700,7 @@ class ResourceServiceClass {
         }
       }
 
+      this.notifyListeners();
       return { ...newAlert };
     }
   }
@@ -666,11 +715,98 @@ class ResourceServiceClass {
     // Complete all missions assigned to or linked with this incident
     this.missions.forEach((mission) => {
       if (mission.assignedIncidentId === incident.id) {
-        this.completeMission(mission.id);
+        mission.status = 'Completed';
+        mission.actualCompletionTime = new Date().toISOString();
       }
     });
 
+    this.notifyListeners();
     return { ...incident };
+  }
+
+  /**
+   * Synchronizes a CitizenReport into the central Incident store when verified
+   */
+  public syncIncidentFromReport(report: any): Incident {
+    const existingIndex = this.incidents.findIndex(
+      (i) => i.id === report.id || i.id === report.id.replace('CIT-', 'INC-') || i.id.replace('INC-', 'CIT-') === report.id
+    );
+
+    const incidentTypeStr = (report.disasterType || 'Flood').toString().toLowerCase();
+    const incidentType: Incident['type'] = incidentTypeStr.includes('flood')
+      ? 'Flood'
+      : incidentTypeStr.includes('fire')
+      ? 'Wildfire'
+      : incidentTypeStr.includes('landslide')
+      ? 'Landslide'
+      : incidentTypeStr.includes('earthquake')
+      ? 'Earthquake'
+      : incidentTypeStr.includes('storm')
+      ? 'Severe Storm'
+      : 'Industrial Accident';
+
+    const targetId = report.id.startsWith('INC-') ? report.id : report.id.replace('CIT-', 'INC-');
+
+    if (existingIndex !== -1) {
+      const existing = this.incidents[existingIndex];
+      existing.status = report.priority === 'Critical' ? 'Critical' : 'Active';
+      existing.aiConfidence = report.aiConfidence || existing.aiConfidence;
+      existing.lastUpdated = 'Just now';
+      this.notifyListeners();
+      return { ...existing };
+    }
+
+    const newIncident: Incident = {
+      id: targetId,
+      title: `${report.disasterType} Emergency — ${report.region ? report.region.split('•')[0].trim() : 'Active Block'}`,
+      type: incidentType,
+      regionBlock: report.region || 'Sector 4',
+      coordinates: report.coordinates || { lat: 34.0522, lng: -118.2437 },
+      status: report.priority === 'Critical' ? 'Critical' : 'Active',
+      severityLevel: report.priority === 'Critical' ? 5 : report.priority === 'High' ? 4 : 3,
+      aiConfidence: report.aiConfidence || 92,
+      threatScore: report.priority === 'Critical' ? 95 : report.priority === 'High' ? 84 : 70,
+      recommendedTeamIds: ['TEAM-ALPHA', 'TEAM-DELTA'],
+      assignedMissionIds: [],
+      affectedPopulationEstimated: Math.floor(1800 + Math.random() * 6000),
+      assignedShelterIds: ['SHELTER-04'],
+      assignedHospitalIds: ['HOSP-01'],
+      generatedAlertIds: [],
+      startTime: report.timestamp || 'Just now',
+      lastUpdated: 'Just now',
+      description: report.description || `AI verified ${report.disasterType} emergency reported in ${report.region}.`,
+    };
+
+    this.incidents.unshift(newIncident);
+
+    // Auto-generate alert for verified incident
+    this.generateAlert({
+      title: `Emergency Advisory: ${newIncident.title}`,
+      type: `${newIncident.type} Warning` as any,
+      severity: newIncident.status === 'Critical' ? 'Critical' : 'High',
+      status: 'Active',
+      originatingIncidentId: newIncident.id,
+      targetRegion: newIncident.regionBlock,
+      recommendedAction: 'Follow evacuation directives and avoid affected sector roadways.',
+    });
+
+    this.notifyListeners();
+    return { ...newIncident };
+  }
+
+  /**
+   * Moves corresponding incident to Resolved when a CitizenReport is rejected or resolved
+   */
+  public resolveOrRejectIncidentFromReport(report: any): void {
+    const targetId = report.id.startsWith('INC-') ? report.id : report.id.replace('CIT-', 'INC-');
+    const existingIndex = this.incidents.findIndex(
+      (i) => i.id === report.id || i.id === targetId || i.id.replace('INC-', 'CIT-') === report.id
+    );
+
+    if (existingIndex !== -1) {
+      this.resolveIncident(this.incidents[existingIndex].id);
+    }
+    this.notifyListeners();
   }
 
   // ============================================================================
@@ -934,3 +1070,9 @@ export const getTeamWithVehicle = (teamId: string) => resourceService.getTeamWit
 export const getIncidentOverview = (incidentId: string) => resourceService.getIncidentOverview(incidentId);
 export const getMissionDetails = (missionId: string) => resourceService.getMissionDetails(missionId);
 export const getRelatedAssetsForTeam = (teamId: string) => resourceService.getRelatedAssetsForTeam(teamId);
+
+// Synchronization & Event Listeners
+export const syncIncidentFromReport = (report: any) => resourceService.syncIncidentFromReport(report);
+export const resolveOrRejectIncidentFromReport = (report: any) => resourceService.resolveOrRejectIncidentFromReport(report);
+export const subscribeToDataChanges = (listener: () => void) => resourceService.subscribe(listener);
+export const notifyDataListeners = () => resourceService.notifyListeners();

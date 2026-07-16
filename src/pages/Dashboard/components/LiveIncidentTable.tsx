@@ -1,9 +1,9 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Search, CheckCircle2, Clock, Shield, Filter, MapPin, Users, Activity } from 'lucide-react';
-import { LIVE_INCIDENT_ROWS } from '../dashboardData';
-import type { RiskLevel, IncidentStatus } from '../types';
+import { Search, CheckCircle2, Clock, Shield, MapPin, Users, Activity } from 'lucide-react';
+import type { RiskLevel, IncidentStatus, IncidentRow } from '../types';
 import { clsx } from 'clsx';
+import { subscribeToDataChanges, getActiveIncidents } from '../../../services/resourceService';
 
 const RISK_BADGE_STYLES: Record<RiskLevel, string> = {
   Critical: 'bg-red-50 text-red-700 border border-red-200',
@@ -29,8 +29,32 @@ const STATUS_BADGE_STYLES: Record<IncidentStatus, string> = {
 export const LiveIncidentTable: React.FC = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('All');
+  const [, setTick] = useState(0);
 
-  const filteredRows = LIVE_INCIDENT_ROWS.filter((row) => {
+  useEffect(() => {
+    const unsubscribe = subscribeToDataChanges(() => setTick((t) => t + 1));
+    const handleEvent = () => setTick((t) => t + 1);
+    window.addEventListener('rescuelens-data-change', handleEvent);
+    return () => {
+      unsubscribe();
+      window.removeEventListener('rescuelens-data-change', handleEvent);
+    };
+  }, []);
+
+  const activeFromStore = getActiveIncidents().map((inc): IncidentRow => ({
+    id: inc.id,
+    incident: inc.type,
+    location: inc.regionBlock,
+    verification: 'Verified',
+    risk: inc.status === 'Critical' ? 'Critical' : inc.severityLevel >= 4 ? 'High' : 'Moderate',
+    assignedTeam: inc.recommendedTeamIds?.[0] ? inc.recommendedTeamIds[0].replace('TEAM-', 'Team ') : 'Unassigned',
+    status: inc.status === 'Critical' || inc.status === 'Active' ? 'Active' : inc.status === 'Contained' ? 'Contained' : 'Resolved',
+    lastUpdated: inc.lastUpdated || 'Just now',
+  }));
+
+  const combinedRows = activeFromStore;
+
+  const filteredRows = combinedRows.filter((row) => {
     const matchesSearch =
       row.incident.toLowerCase().includes(searchTerm.toLowerCase()) ||
       row.location.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -218,15 +242,23 @@ export const LiveIncidentTable: React.FC = () => {
 
       {filteredRows.length === 0 && (
         <div className="p-12 text-center text-[#6B7280]">
-          <Filter className="w-8 h-8 mx-auto text-[#6B7280]/60 mb-2" />
-          <p className="text-sm font-semibold text-[#111827]">No incidents found matching criteria</p>
-          <p className="text-xs mt-1">Try adjusting your status filter or search query.</p>
+          <Shield className="w-8 h-8 mx-auto text-[#6B7280]/60 mb-2" />
+          <p className="text-sm font-semibold text-[#111827]">
+            {combinedRows.length === 0
+              ? 'No Verified Operations Active — Command Center on Standby'
+              : 'No incidents found matching criteria'}
+          </p>
+          <p className="text-xs mt-1">
+            {combinedRows.length === 0
+              ? 'Incoming citizen reports will appear here once verified by AI or Officers.'
+              : 'Try adjusting your status filter or search query.'}
+          </p>
         </div>
       )}
 
       {/* Table Footer */}
       <div className="px-6 py-3.5 bg-[#F6F7FB] border-t border-[#E5E7EB] flex items-center justify-between text-xs text-[#6B7280]">
-        <span>Showing <strong>{filteredRows.length}</strong> of <strong>{LIVE_INCIDENT_ROWS.length}</strong> operational units</span>
+        <span>Showing <strong>{filteredRows.length}</strong> of <strong>{combinedRows.length}</strong> operational units</span>
         <span className="flex items-center gap-1 font-medium">
           <span className="w-2 h-2 rounded-full bg-[#22C55E]" />
           Command Center Active &bull; Low Latency Feed

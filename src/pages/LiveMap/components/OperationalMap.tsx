@@ -32,6 +32,18 @@ export const OperationalMap: React.FC<OperationalMapProps> = ({
 }) => {
   return (
     <div className="w-full relative rounded-[24px] border border-[#E5E7EB] bg-white shadow-sm overflow-hidden min-h-[620px] xl:h-[680px] flex flex-col z-10 select-none">
+      {/* Zero verified incidents empty state pill */}
+      {markers.length === 0 && (
+        <div className="absolute inset-0 z-30 pointer-events-none flex items-center justify-center p-6">
+          <div className="bg-[#111827]/90 text-white backdrop-blur-md px-6 py-3.5 rounded-2xl border border-white/15 shadow-2xl flex items-center gap-3 animate-fade-in pointer-events-auto">
+            <div className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse shrink-0" />
+            <span className="text-xs sm:text-sm font-bold font-mono tracking-wide">
+              No active verified incidents.
+            </span>
+          </div>
+        </div>
+      )}
+
       {/* Map Container */}
       <div className="flex-1 w-full h-full relative">
         <MapContainer

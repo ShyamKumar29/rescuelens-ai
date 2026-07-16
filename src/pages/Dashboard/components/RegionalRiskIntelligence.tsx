@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Layers, RefreshCw, Cpu } from 'lucide-react';
 import { LIVE_RISK_HEATMAP_SECTORS } from '../dashboardData';
 import type { HeatmapSector, RiskLevel } from '../types';
 import { clsx } from 'clsx';
+import { getActiveIncidents, subscribeToDataChanges } from '../../../services/resourceService';
 
 const RISK_HEATMAP_STYLES: Record<RiskLevel, { bg: string; border: string; text: string; dot: string }> = {
   Critical: {
@@ -41,6 +42,28 @@ export const RegionalRiskIntelligence: React.FC<RegionalRiskIntelligenceProps> =
 }) => {
   const [isHovered, setIsHovered] = useState<boolean>(false);
   const [hoveredSector, setHoveredSector] = useState<HeatmapSector | null>(null);
+  const [, setTick] = useState<number>(0);
+
+  useEffect(() => {
+    const unsubscribe = subscribeToDataChanges(() => setTick((t) => t + 1));
+    const handleEvent = () => setTick((t) => t + 1);
+    window.addEventListener('rescuelens-data-change', handleEvent);
+    return () => {
+      unsubscribe();
+      window.removeEventListener('rescuelens-data-change', handleEvent);
+    };
+  }, []);
+
+  const activeIncidents = getActiveIncidents();
+
+  const sectors =
+    activeIncidents.length === 0
+      ? LIVE_RISK_HEATMAP_SECTORS.map((s) => ({
+          ...s,
+          risk: 'Low' as RiskLevel,
+          activeIncidents: 0,
+        }))
+      : LIVE_RISK_HEATMAP_SECTORS;
 
   return (
     <motion.div
@@ -134,82 +157,80 @@ export const RegionalRiskIntelligence: React.FC<RegionalRiskIntelligenceProps> =
                     filter="url(#gisGaussLarge)"
                   />
 
-                  {/* 2. Mid Yellow (Moderate threat zone branching across interior lobes) */}
-                  <path
-                    d="M 190 70 Q 230 85 255 110 Q 280 145 285 180 Q 275 225 240 245 Q 200 260 175 250 Q 130 230 110 195 Q 95 155 115 115 Q 145 80 190 70 Z"
-                    fill="#EAB308"
-                    opacity="0.65"
-                    filter="url(#gisGaussMed)"
-                  />
-                  <path
-                    d="M 140 110 Q 260 90 270 170 Q 250 240 150 230 Q 100 180 140 110 Z"
-                    fill="#FACC15"
-                    opacity="0.48"
-                    filter="url(#gisGaussMed)"
-                  />
+                  {/* 2. Mid Yellow & Critical Hotspots only render when active incidents exist */}
+                  {activeIncidents.length > 0 && (
+                    <>
+                      <path
+                        d="M 190 70 Q 230 85 255 110 Q 280 145 285 180 Q 275 225 240 245 Q 200 260 175 250 Q 130 230 110 195 Q 95 155 115 115 Q 145 80 190 70 Z"
+                        fill="#EAB308"
+                        opacity="0.65"
+                        filter="url(#gisGaussMed)"
+                      />
+                      <path
+                        d="M 140 110 Q 260 90 270 170 Q 250 240 150 230 Q 100 180 140 110 Z"
+                        fill="#FACC15"
+                        opacity="0.48"
+                        filter="url(#gisGaussMed)"
+                      />
 
-                  {/* 3. High Orange (Multiple high threat plumes around river basin and ridges) */}
-                  <path
-                    d="M 185 90 C 220 95 245 120 240 150 C 230 180 195 190 175 160 Z"
-                    fill="#F97316"
-                    opacity="0.80"
-                    filter="url(#gisGaussSmall)"
-                  />
-                  <path
-                    d="M 145 165 C 180 160 210 185 215 220 C 210 245 170 245 150 215 Z"
-                    fill="#F97316"
-                    opacity="0.75"
-                    filter="url(#gisGaussSmall)"
-                  />
-                  <ellipse
-                    cx="135"
-                    cy="130"
-                    rx="36"
-                    ry="26"
-                    transform="rotate(-20 135 130)"
-                    fill="#FB923C"
-                    opacity="0.72"
-                    filter="url(#gisGaussSmall)"
-                  />
+                      <path
+                        d="M 185 90 C 220 95 245 120 240 150 C 230 180 195 190 175 160 Z"
+                        fill="#F97316"
+                        opacity="0.80"
+                        filter="url(#gisGaussSmall)"
+                      />
+                      <path
+                        d="M 145 165 C 180 160 210 185 215 220 C 210 245 170 245 150 215 Z"
+                        fill="#F97316"
+                        opacity="0.75"
+                        filter="url(#gisGaussSmall)"
+                      />
+                      <ellipse
+                        cx="135"
+                        cy="130"
+                        rx="36"
+                        ry="26"
+                        transform="rotate(-20 135 130)"
+                        fill="#FB923C"
+                        opacity="0.72"
+                        filter="url(#gisGaussSmall)"
+                      />
 
-                  {/* 4. Critical Red Hotspots (Subtly pulsing every 7 seconds to simulate continuous AI risk analysis) */}
-                  <motion.g
-                    animate={{ scale: [1, 1.03, 0.98, 1], opacity: [0.95, 1, 0.9, 0.95] }}
-                    transition={{ duration: 7, repeat: Infinity, ease: 'easeInOut' }}
-                  >
-                    {/* Primary Peak: River Basin */}
-                    <path
-                      d="M 195 110 C 225 115 235 140 220 165 C 205 185 180 180 175 150 Z"
-                      fill="#EF4444"
-                      opacity="0.95"
-                      filter="url(#gisGaussSmall)"
-                    />
-                    {/* Secondary Peak: South-Western Basin */}
-                    <path
-                      d="M 160 185 C 185 180 200 200 190 225 C 180 240 155 235 150 210 Z"
-                      fill="#EF4444"
-                      opacity="0.88"
-                      filter="url(#gisGaussSmall)"
-                    />
-                    {/* Tertiary Peak: North-Western Ridge */}
-                    <circle
-                      cx="138"
-                      cy="132"
-                      r="18"
-                      fill="#EF4444"
-                      opacity="0.84"
-                      filter="url(#gisGaussSmall)"
-                    />
-                    {/* Quaternary Peak: Eastern Tributary */}
-                    <circle
-                      cx="245"
-                      cy="148"
-                      r="15"
-                      fill="#EF4444"
-                      opacity="0.86"
-                      filter="url(#gisGaussSmall)"
-                    />
-                  </motion.g>
+                      <motion.g
+                        animate={{ scale: [1, 1.03, 0.98, 1], opacity: [0.95, 1, 0.9, 0.95] }}
+                        transition={{ duration: 7, repeat: Infinity, ease: 'easeInOut' }}
+                      >
+                        <path
+                          d="M 195 110 C 225 115 235 140 220 165 C 205 185 180 180 175 150 Z"
+                          fill="#EF4444"
+                          opacity="0.95"
+                          filter="url(#gisGaussSmall)"
+                        />
+                        <path
+                          d="M 160 185 C 185 180 200 200 190 225 C 180 240 155 235 150 210 Z"
+                          fill="#EF4444"
+                          opacity="0.88"
+                          filter="url(#gisGaussSmall)"
+                        />
+                        <circle
+                          cx="138"
+                          cy="132"
+                          r="18"
+                          fill="#EF4444"
+                          opacity="0.84"
+                          filter="url(#gisGaussSmall)"
+                        />
+                        <circle
+                          cx="245"
+                          cy="148"
+                          r="15"
+                          fill="#EF4444"
+                          opacity="0.86"
+                          filter="url(#gisGaussSmall)"
+                        />
+                      </motion.g>
+                    </>
+                  )}
 
                   {/* Topographic GIS isolines for authentic satellite analysis appearance */}
                   <path
@@ -260,7 +281,7 @@ export const RegionalRiskIntelligence: React.FC<RegionalRiskIntelligenceProps> =
               className="w-full h-full p-2.5 flex flex-col justify-between gap-2.5 bg-[#FFFFFF]"
             >
               <div className="grid grid-cols-6 gap-2 flex-1">
-                {LIVE_RISK_HEATMAP_SECTORS.map((sector) => {
+                {sectors.map((sector) => {
                   const styles = RISK_HEATMAP_STYLES[sector.risk];
                   const isSectorHovered = hoveredSector?.id === sector.id;
 
@@ -314,35 +335,49 @@ export const RegionalRiskIntelligence: React.FC<RegionalRiskIntelligenceProps> =
                 transition={{ duration: 0.25, ease: 'easeOut' }}
                 className="bg-[#0F172A] text-white rounded-xl p-3 border border-white/10 shadow-lg flex flex-wrap items-center justify-between gap-3 text-xs shrink-0"
               >
-                <div className="flex items-center gap-2">
-                  <span className="w-2 h-2 rounded-full bg-[#EF4444] animate-pulse" />
-                  <div>
-                    <span className="text-white/60 block text-[10px] uppercase tracking-wider">Primary Hotspot</span>
-                    <span className="font-bold text-white text-xs">River Basin</span>
+                {activeIncidents.length === 0 ? (
+                  <div className="flex items-center justify-between w-full">
+                    <div className="flex items-center gap-2">
+                      <span className="w-2 h-2 rounded-full bg-[#22C55E]" />
+                      <span className="font-semibold text-emerald-400 text-xs">All Regional Sectors Clear — Zero Active Incidents</span>
+                    </div>
+                    <span className="text-white/60 text-[11px] font-mono">Telemetry Active</span>
                   </div>
-                </div>
-                <div className="h-6 w-[1px] bg-white/10 hidden sm:block" />
-                <div>
-                  <span className="text-white/60 block text-[10px] uppercase tracking-wider">AI Confidence</span>
-                  <span className="font-bold text-emerald-400 text-xs">96%</span>
-                </div>
-                <div className="h-6 w-[1px] bg-white/10 hidden sm:block" />
-                <div>
-                  <span className="text-white/60 block text-[10px] uppercase tracking-wider">Last AI Update</span>
-                  <span className="font-semibold text-white/90 text-xs">12 sec ago</span>
-                </div>
-                <div className="h-6 w-[1px] bg-white/10 hidden sm:block" />
-                <div>
-                  <span className="text-white/60 block text-[10px] uppercase tracking-wider">Threat Level</span>
-                  <span className="px-2 py-0.5 rounded bg-red-500/20 text-[#EF4444] border border-red-500/30 font-bold uppercase tracking-wider text-[10px] inline-block mt-0.5">
-                    Critical
-                  </span>
-                </div>
-                <div className="h-6 w-[1px] bg-white/10 hidden sm:block" />
-                <div>
-                  <span className="text-white/60 block text-[10px] uppercase tracking-wider">Estimated Population</span>
-                  <span className="font-bold text-amber-300 text-xs">12,430</span>
-                </div>
+                ) : (
+                  <>
+                    <div className="flex items-center gap-2">
+                      <span className="w-2 h-2 rounded-full bg-[#EF4444] animate-pulse" />
+                      <div>
+                        <span className="text-white/60 block text-[10px] uppercase tracking-wider">Primary Hotspot</span>
+                        <span className="font-bold text-white text-xs">River Basin</span>
+                      </div>
+                    </div>
+                    <div className="h-6 w-[1px] bg-white/10 hidden sm:block" />
+                    <div>
+                      <span className="text-white/60 block text-[10px] uppercase tracking-wider">AI Confidence</span>
+                      <span className="font-bold text-emerald-400 text-xs">96%</span>
+                    </div>
+                    <div className="h-6 w-[1px] bg-white/10 hidden sm:block" />
+                    <div>
+                      <span className="text-white/60 block text-[10px] uppercase tracking-wider">Last AI Update</span>
+                      <span className="font-semibold text-white/90 text-xs">Just now</span>
+                    </div>
+                    <div className="h-6 w-[1px] bg-white/10 hidden sm:block" />
+                    <div>
+                      <span className="text-white/60 block text-[10px] uppercase tracking-wider">Threat Level</span>
+                      <span className="px-2 py-0.5 rounded bg-red-500/20 text-[#EF4444] border border-red-500/30 font-bold uppercase tracking-wider text-[10px] inline-block mt-0.5">
+                        Active
+                      </span>
+                    </div>
+                    <div className="h-6 w-[1px] bg-white/10 hidden sm:block" />
+                    <div>
+                      <span className="text-white/60 block text-[10px] uppercase tracking-wider">Estimated Population</span>
+                      <span className="font-bold text-amber-300 text-xs">
+                        {activeIncidents.reduce((s, i) => s + (i.affectedPopulationEstimated || 0), 0).toLocaleString()}
+                      </span>
+                    </div>
+                  </>
+                )}
               </motion.div>
             </motion.div>
           )}

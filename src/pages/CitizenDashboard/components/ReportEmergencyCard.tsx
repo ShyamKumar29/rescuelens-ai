@@ -31,30 +31,105 @@ const DISASTER_TYPES: CitizenDisasterType[] = [
   'Other',
 ];
 
+const ValidationMessage: React.FC<{ message?: string }> = ({ message }) => (
+  <AnimatePresence>
+    {message && (
+      <motion.p
+        initial={{ opacity: 0, y: -4 }}
+        animate={{ opacity: 1, y: 0 }}
+        exit={{ opacity: 0, y: -4 }}
+        transition={{ duration: 0.2 }}
+        className="text-[12px] font-semibold text-[#EF4444] mt-1.5 flex items-center gap-1.5"
+      >
+        <span>{message}</span>
+      </motion.p>
+    )}
+  </AnimatePresence>
+);
+
 export const ReportEmergencyCard: React.FC = () => {
   const [currentStep, setCurrentStep] = useState<1 | 2 | 3 | 4 | 5>(1);
-  const [disasterType, setDisasterType] = useState<CitizenDisasterType>('Flood');
-  const [mediaList, setMediaList] = useState<CitizenReportMedia[]>([
-    {
-      id: 'MEDIA-INITIAL-1',
-      url: 'https://images.unsplash.com/photo-1547683905-f686c993aae5?auto=format&fit=crop&w=600&q=80',
-      type: 'photo',
-      name: 'simulated_flood_street.jpg',
-    },
-  ]);
+  const [maxUnlockedStep, setMaxUnlockedStep] = useState<number>(1);
+  const [disasterType, setDisasterType] = useState<CitizenDisasterType | ''>('');
+  const [mediaList, setMediaList] = useState<CitizenReportMedia[]>([]);
   const [description, setDescription] = useState<string>('');
-  const [coordinates, setCoordinates] = useState<{ lat: number; lng: number }>({
-    lat: 34.0522,
-    lng: -118.2437,
-  });
-  const [region, setRegion] = useState<string>('Sector 4 • North River Corridor');
+  const [coordinates, setCoordinates] = useState<{ lat: number; lng: number } | null>(null);
+  const [region, setRegion] = useState<string>('');
   const [isLocating, setIsLocating] = useState<boolean>(false);
 
   // Submission States
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [submittedId, setSubmittedId] = useState<string | null>(null);
 
+  const [errors, setErrors] = useState<{
+    category?: string;
+    photo?: string;
+    description?: string;
+    location?: string;
+  }>({});
+
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const categoryRef = useRef<HTMLDivElement | null>(null);
+  const photoRef = useRef<HTMLDivElement | null>(null);
+  const descriptionRef = useRef<HTMLTextAreaElement | null>(null);
+  const locationRef = useRef<HTMLDivElement | null>(null);
+
+  const validateStep = (stepToValidate: number): boolean => {
+    if (stepToValidate === 1) {
+      if (!disasterType) {
+        setErrors((prev) => ({ ...prev, category: 'Please select a disaster category.' }));
+        setTimeout(() => categoryRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 50);
+        return false;
+      }
+    } else if (stepToValidate === 2) {
+      const hasPhoto = mediaList.some((m) => m.type === 'photo');
+      if (!hasPhoto) {
+        setErrors((prev) => ({ ...prev, photo: 'Evidence photo is required.' }));
+        setTimeout(() => photoRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 50);
+        return false;
+      }
+    } else if (stepToValidate === 3) {
+      if (!description || description.trim().length < 15) {
+        setErrors((prev) => ({ ...prev, description: 'Please provide a brief description of the incident.' }));
+        setTimeout(() => descriptionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 50);
+        return false;
+      }
+    } else if (stepToValidate === 4) {
+      if (!coordinates && !region.trim()) {
+        setErrors((prev) => ({ ...prev, location: 'Location is required.' }));
+        setTimeout(() => locationRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 50);
+        return false;
+      }
+    }
+    return true;
+  };
+
+  const handleNextStep = (nextStep: 1 | 2 | 3 | 4 | 5) => {
+    if (validateStep(currentStep)) {
+      setMaxUnlockedStep((prev) => Math.max(prev, nextStep));
+      setCurrentStep(nextStep);
+    }
+  };
+
+  const handleIndicatorClick = (targetStep: number) => {
+    if (targetStep > maxUnlockedStep) {
+      return;
+    }
+    if (targetStep > currentStep) {
+      if (!validateStep(currentStep)) {
+        return;
+      }
+      setMaxUnlockedStep((prev) => Math.max(prev, targetStep));
+    }
+    setCurrentStep(targetStep as 1 | 2 | 3 | 4 | 5);
+  };
+
+  const handleSelectDisasterType = (type: CitizenDisasterType) => {
+    setDisasterType(type);
+    if (errors.category) {
+      setErrors((prev) => ({ ...prev, category: undefined }));
+    }
+  };
 
   // Simulate acquiring high-precision GPS coordinates
   const handleUseCurrentLocation = () => {
@@ -66,6 +141,9 @@ export const ReportEmergencyCard: React.FC = () => {
       setCoordinates({ lat: newLat, lng: newLng });
       setRegion('Sector 4 • North River Corridor (High Precision GPS Active)');
       setIsLocating(false);
+      if (errors.location) {
+        setErrors((prev) => ({ ...prev, location: undefined }));
+      }
     }, 850);
   };
 
@@ -81,7 +159,13 @@ export const ReportEmergencyCard: React.FC = () => {
       type,
       name: type === 'photo' ? `evidence_capture_${randomNum}.jpg` : `field_video_${randomNum}.mp4`,
     };
-    setMediaList((prev) => [...prev, newMedia]);
+    setMediaList((prev) => {
+      const updated = [...prev, newMedia];
+      if (updated.some((m) => m.type === 'photo') && errors.photo) {
+        setErrors((errs) => ({ ...errs, photo: undefined }));
+      }
+      return updated;
+    });
   };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -93,7 +177,13 @@ export const ReportEmergencyCard: React.FC = () => {
         type: file.type.startsWith('video') ? 'video' : 'photo',
         name: file.name,
       }));
-      setMediaList((prev) => [...prev, ...newEntries]);
+      setMediaList((prev) => {
+        const updated = [...prev, ...newEntries];
+        if (updated.some((m) => m.type === 'photo') && errors.photo) {
+          setErrors((errs) => ({ ...errs, photo: undefined }));
+        }
+        return updated;
+      });
     }
   };
 
@@ -102,13 +192,38 @@ export const ReportEmergencyCard: React.FC = () => {
   };
 
   const handleSubmitReport = () => {
+    if (!disasterType) {
+      setErrors((prev) => ({ ...prev, category: 'Please select a disaster category.' }));
+      setCurrentStep(1);
+      setTimeout(() => categoryRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 100);
+      return;
+    }
+    if (!mediaList.some((m) => m.type === 'photo')) {
+      setErrors((prev) => ({ ...prev, photo: 'Evidence photo is required.' }));
+      setCurrentStep(2);
+      setTimeout(() => photoRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 100);
+      return;
+    }
+    if (!description || description.trim().length < 15) {
+      setErrors((prev) => ({ ...prev, description: 'Please provide a brief description of the incident.' }));
+      setCurrentStep(3);
+      setTimeout(() => descriptionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 100);
+      return;
+    }
+    if (!coordinates && !region.trim()) {
+      setErrors((prev) => ({ ...prev, location: 'Location is required.' }));
+      setCurrentStep(4);
+      setTimeout(() => locationRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 100);
+      return;
+    }
+
     setIsSubmitting(true);
     setTimeout(() => {
       const created = submitCitizenReport({
-        disasterType,
+        disasterType: (disasterType || 'Flood') as CitizenDisasterType,
         description: description.trim() || `Urgent citizen report filed for ${disasterType} near ${region}.`,
-        coordinates,
-        region,
+        coordinates: coordinates || { lat: 34.0522, lng: -118.2437 },
+        region: region || 'Sector 4 • North River Corridor',
         mediaList,
       });
       setIsSubmitting(false);
@@ -119,16 +234,13 @@ export const ReportEmergencyCard: React.FC = () => {
   const handleResetForm = () => {
     setSubmittedId(null);
     setCurrentStep(1);
-    setDisasterType('Flood');
+    setMaxUnlockedStep(1);
+    setDisasterType('');
     setDescription('');
-    setMediaList([
-      {
-        id: 'MEDIA-INITIAL-1',
-        url: 'https://images.unsplash.com/photo-1547683905-f686c993aae5?auto=format&fit=crop&w=600&q=80',
-        type: 'photo',
-        name: 'simulated_flood_street.jpg',
-      },
-    ]);
+    setMediaList([]);
+    setCoordinates(null);
+    setRegion('');
+    setErrors({});
   };
 
   return (
@@ -154,17 +266,21 @@ export const ReportEmergencyCard: React.FC = () => {
           <div className="flex items-center gap-2 overflow-x-auto py-1">
             {[1, 2, 3, 4, 5].map((step) => {
               const isActive = currentStep === step;
-              const isDone = currentStep > step;
+              const isLocked = step > maxUnlockedStep;
+              const isDone = maxUnlockedStep > step && currentStep !== step;
               return (
                 <button
                   key={step}
-                  onClick={() => setCurrentStep(step as any)}
-                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+                  onClick={() => handleIndicatorClick(step)}
+                  disabled={isLocked}
+                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap ${
                     isActive
-                      ? 'bg-[#111827] text-white shadow-xs'
+                      ? 'bg-[#111827] text-white shadow-xs cursor-pointer'
                       : isDone
-                      ? 'bg-[#ECFDF5] text-[#10B981] border border-[#A7F3D0]'
-                      : 'bg-[#F3F4F6] text-[#6B7280]'
+                      ? 'bg-[#ECFDF5] text-[#10B981] border border-[#A7F3D0] cursor-pointer'
+                      : isLocked
+                      ? 'bg-[#F3F4F6] text-[#9CA3AF] opacity-60 cursor-not-allowed'
+                      : 'bg-[#F3F4F6] text-[#6B7280] cursor-pointer'
                   }`}
                 >
                   <span className="w-5 h-5 rounded-lg bg-white/20 flex items-center justify-center text-[11px]">
@@ -265,53 +381,57 @@ export const ReportEmergencyCard: React.FC = () => {
               </div>
 
               {/* Dropdown Selector */}
-              <div className="flex flex-col gap-2 max-w-md">
-                <label className="text-xs font-bold text-[#374151]">Disaster Category</label>
-                <select
-                  value={disasterType}
-                  onChange={(e) => setDisasterType(e.target.value as CitizenDisasterType)}
-                  className="w-full px-4 py-3 bg-[#F9FAFB] border border-[#E5E7EB] rounded-xl text-sm font-bold text-[#111827] outline-none focus:ring-2 focus:ring-[#111827] transition-all cursor-pointer"
-                >
-                  {DISASTER_TYPES.map((type) => (
-                    <option key={type} value={type}>
-                      {type}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {/* Quick Select Grid Cards */}
-              <div className="flex flex-col gap-2 pt-2">
-                <span className="text-xs font-bold text-[#6B7280] uppercase tracking-wider">
-                  Or Tap Category Card
-                </span>
-                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3">
-                  {DISASTER_TYPES.map((type) => {
-                    const isSelected = disasterType === type;
-                    return (
-                      <button
-                        key={type}
-                        onClick={() => setDisasterType(type)}
-                        className={`p-4 rounded-2xl border text-left font-bold text-xs transition-all flex flex-col justify-between h-20 cursor-pointer ${
-                          isSelected
-                            ? 'bg-[#111827] text-white border-[#111827] shadow-md scale-[1.02]'
-                            : 'bg-[#F9FAFB] hover:bg-[#F3F4F6] text-[#374151] border-[#E5E7EB]'
-                        }`}
-                      >
-                        <AlertTriangle
-                          className={`w-4 h-4 ${isSelected ? 'text-[#FDE68A]' : 'text-[#6B7280]'}`}
-                        />
-                        <span>{type}</span>
-                      </button>
-                    );
-                  })}
+              <div ref={categoryRef} className="flex flex-col gap-4">
+                <div className="flex flex-col gap-2 max-w-md">
+                  <label className="text-xs font-bold text-[#374151]">Disaster Category</label>
+                  <select
+                    value={disasterType}
+                    onChange={(e) => handleSelectDisasterType(e.target.value as CitizenDisasterType)}
+                    className="w-full px-4 py-3 bg-[#F9FAFB] border border-[#E5E7EB] rounded-xl text-sm font-bold text-[#111827] outline-none focus:ring-2 focus:ring-[#111827] transition-all cursor-pointer"
+                  >
+                    <option value="" disabled>Select a category...</option>
+                    {DISASTER_TYPES.map((type) => (
+                      <option key={type} value={type}>
+                        {type}
+                      </option>
+                    ))}
+                  </select>
                 </div>
+
+                {/* Quick Select Grid Cards */}
+                <div className="flex flex-col gap-2 pt-2">
+                  <span className="text-xs font-bold text-[#6B7280] uppercase tracking-wider">
+                    Or Tap Category Card
+                  </span>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3">
+                    {DISASTER_TYPES.map((type) => {
+                      const isSelected = disasterType === type;
+                      return (
+                        <button
+                          key={type}
+                          onClick={() => handleSelectDisasterType(type)}
+                          className={`p-4 rounded-2xl border text-left font-bold text-xs transition-all flex flex-col justify-between h-20 cursor-pointer ${
+                            isSelected
+                              ? 'bg-[#111827] text-white border-[#111827] shadow-md scale-[1.02]'
+                              : 'bg-[#F9FAFB] hover:bg-[#F3F4F6] text-[#374151] border-[#E5E7EB]'
+                          }`}
+                        >
+                          <AlertTriangle
+                            className={`w-4 h-4 ${isSelected ? 'text-[#FDE68A]' : 'text-[#6B7280]'}`}
+                          />
+                          <span>{type}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+                <ValidationMessage message={errors.category} />
               </div>
 
               {/* Step Navigation Bar */}
               <div className="flex items-center justify-end pt-4 border-t border-[#E5E7EB]">
                 <button
-                  onClick={() => setCurrentStep(2)}
+                  onClick={() => handleNextStep(2)}
                   className="px-6 py-3 bg-[#111827] hover:bg-[#1F2937] text-white rounded-xl text-xs font-bold flex items-center gap-2 shadow-md transition-all cursor-pointer"
                 >
                   <span>Next: Capture Evidence</span>
@@ -341,75 +461,78 @@ export const ReportEmergencyCard: React.FC = () => {
               </div>
 
               {/* Action Buttons */}
-              <div className="flex flex-wrap items-center gap-3">
-                <button
-                  onClick={() => fileInputRef.current?.click()}
-                  className="px-5 py-3 bg-[#111827] hover:bg-[#1F2937] text-white rounded-xl text-xs font-bold flex items-center gap-2 shadow-md transition-all cursor-pointer"
-                >
-                  <Camera className="w-4 h-4" />
-                  <span>Take Photo / Upload Device Media</span>
-                </button>
+              <div ref={photoRef} className="flex flex-col gap-4">
+                <div className="flex flex-wrap items-center gap-3">
+                  <button
+                    onClick={() => fileInputRef.current?.click()}
+                    className="px-5 py-3 bg-[#111827] hover:bg-[#1F2937] text-white rounded-xl text-xs font-bold flex items-center gap-2 shadow-md transition-all cursor-pointer"
+                  >
+                    <Camera className="w-4 h-4" />
+                    <span>Take Photo / Upload Device Media</span>
+                  </button>
 
-                <button
-                  onClick={() => handleSimulateAddMedia('photo')}
-                  className="px-4 py-3 bg-[#F9FAFB] hover:bg-[#F3F4F6] border border-[#E5E7EB] text-[#374151] rounded-xl text-xs font-bold flex items-center gap-2 transition-all cursor-pointer"
-                >
-                  <ImageIcon className="w-4 h-4 text-[#3B82F6]" />
-                  <span>Simulate Add Photo</span>
-                </button>
+                  <button
+                    onClick={() => handleSimulateAddMedia('photo')}
+                    className="px-4 py-3 bg-[#F9FAFB] hover:bg-[#F3F4F6] border border-[#E5E7EB] text-[#374151] rounded-xl text-xs font-bold flex items-center gap-2 transition-all cursor-pointer"
+                  >
+                    <ImageIcon className="w-4 h-4 text-[#3B82F6]" />
+                    <span>Simulate Add Photo</span>
+                  </button>
 
-                <button
-                  onClick={() => handleSimulateAddMedia('video')}
-                  className="px-4 py-3 bg-[#F9FAFB] hover:bg-[#F3F4F6] border border-[#E5E7EB] text-[#374151] rounded-xl text-xs font-bold flex items-center gap-2 transition-all cursor-pointer"
-                >
-                  <Video className="w-4 h-4 text-[#10B981]" />
-                  <span>Simulate Add Video</span>
-                </button>
-              </div>
+                  <button
+                    onClick={() => handleSimulateAddMedia('video')}
+                    className="px-4 py-3 bg-[#F9FAFB] hover:bg-[#F3F4F6] border border-[#E5E7EB] text-[#374151] rounded-xl text-xs font-bold flex items-center gap-2 transition-all cursor-pointer"
+                  >
+                    <Video className="w-4 h-4 text-[#10B981]" />
+                    <span>Simulate Add Video</span>
+                  </button>
+                </div>
 
-              {/* Uploaded Media Preview Grid */}
-              <div className="flex flex-col gap-3">
-                <span className="text-xs font-bold text-[#6B7280] uppercase tracking-wider">
-                  Attached Media Files ({mediaList.length})
-                </span>
+                {/* Uploaded Media Preview Grid */}
+                <div className="flex flex-col gap-3">
+                  <span className="text-xs font-bold text-[#6B7280] uppercase tracking-wider">
+                    Attached Media Files ({mediaList.length})
+                  </span>
 
-                {mediaList.length > 0 ? (
-                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
-                    {mediaList.map((m) => (
-                      <div
-                        key={m.id}
-                        className="group relative bg-[#F9FAFB] border border-[#E5E7EB] rounded-2xl overflow-hidden shadow-2xs aspect-video flex flex-col justify-end p-3"
-                      >
-                        <img
-                          src={m.url}
-                          alt={m.name}
-                          className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                        />
-                        <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent" />
-
-                        <button
-                          onClick={() => handleRemoveMedia(m.id)}
-                          className="absolute top-2 right-2 w-7 h-7 rounded-lg bg-black/60 hover:bg-black text-white flex items-center justify-center transition-colors cursor-pointer z-10"
+                  {mediaList.length > 0 ? (
+                    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
+                      {mediaList.map((m) => (
+                        <div
+                          key={m.id}
+                          className="group relative bg-[#F9FAFB] border border-[#E5E7EB] rounded-2xl overflow-hidden shadow-2xs aspect-video flex flex-col justify-end p-3"
                         >
-                          <X className="w-3.5 h-3.5" />
-                        </button>
+                          <img
+                            src={m.url}
+                            alt={m.name}
+                            className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                          />
+                          <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent" />
 
-                        <div className="relative z-10 text-white flex items-center gap-1.5 text-xs font-bold truncate">
-                          {m.type === 'photo' ? (
-                            <ImageIcon className="w-3.5 h-3.5 text-[#38BDF8] shrink-0" />
-                          ) : (
-                            <Video className="w-3.5 h-3.5 text-[#4ADE80] shrink-0" />
-                          )}
-                          <span className="truncate">{m.name}</span>
+                          <button
+                            onClick={() => handleRemoveMedia(m.id)}
+                            className="absolute top-2 right-2 w-7 h-7 rounded-lg bg-black/60 hover:bg-black text-white flex items-center justify-center transition-colors cursor-pointer z-10"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+
+                          <div className="relative z-10 text-white flex items-center gap-1.5 text-xs font-bold truncate">
+                            {m.type === 'photo' ? (
+                              <ImageIcon className="w-3.5 h-3.5 text-[#38BDF8] shrink-0" />
+                            ) : (
+                              <Video className="w-3.5 h-3.5 text-[#4ADE80] shrink-0" />
+                            )}
+                            <span className="truncate">{m.name}</span>
+                          </div>
                         </div>
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <div className="bg-[#F9FAFB] border border-[#E5E7EB] rounded-2xl p-8 text-center text-xs text-[#6B7280] italic">
-                    No media attached yet. Tap buttons above to capture or attach visual proof.
-                  </div>
-                )}
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="bg-[#F9FAFB] border border-[#E5E7EB] rounded-2xl p-8 text-center text-xs text-[#6B7280] italic">
+                      No media attached yet. Tap buttons above to capture or attach visual proof.
+                    </div>
+                  )}
+                </div>
+                <ValidationMessage message={errors.photo} />
               </div>
 
               {/* Step Navigation Bar */}
@@ -423,7 +546,7 @@ export const ReportEmergencyCard: React.FC = () => {
                 </button>
 
                 <button
-                  onClick={() => setCurrentStep(3)}
+                  onClick={() => handleNextStep(3)}
                   className="px-6 py-3 bg-[#111827] hover:bg-[#1F2937] text-white rounded-xl text-xs font-bold flex items-center gap-2 shadow-md transition-all cursor-pointer"
                 >
                   <span>Next: Description</span>
@@ -455,12 +578,20 @@ export const ReportEmergencyCard: React.FC = () => {
               <div className="flex flex-col gap-2">
                 <label className="text-xs font-bold text-[#374151]">Disaster Narrative</label>
                 <textarea
+                  ref={descriptionRef}
                   value={description}
-                  onChange={(e) => setDescription(e.target.value)}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setDescription(val);
+                    if (val.trim().length >= 15 && errors.description) {
+                      setErrors((prev) => ({ ...prev, description: undefined }));
+                    }
+                  }}
                   rows={5}
                   placeholder="Describe what is happening... (e.g. Rapidly rising floodwaters over the levee, two cars trapped on Main St near the bridge intersection...)"
                   className="w-full p-4 bg-[#F9FAFB] border border-[#E5E7EB] rounded-2xl text-xs font-medium text-[#111827] outline-none focus:ring-2 focus:ring-[#111827] transition-all min-h-[140px] resize-y"
                 />
+                <ValidationMessage message={errors.description} />
               </div>
 
               {/* Step Navigation Bar */}
@@ -474,7 +605,7 @@ export const ReportEmergencyCard: React.FC = () => {
                 </button>
 
                 <button
-                  onClick={() => setCurrentStep(4)}
+                  onClick={() => handleNextStep(4)}
                   className="px-6 py-3 bg-[#111827] hover:bg-[#1F2937] text-white rounded-xl text-xs font-bold flex items-center gap-2 shadow-md transition-all cursor-pointer"
                 >
                   <span>Next: Location</span>
@@ -504,41 +635,65 @@ export const ReportEmergencyCard: React.FC = () => {
               </div>
 
               {/* Location Telemetry Card */}
-              <div className="bg-[#F9FAFB] border border-[#E5E7EB] rounded-2xl p-6 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
-                <div className="flex flex-col gap-3">
-                  <div className="flex items-center gap-2">
-                    <span className="px-3 py-1 rounded-full bg-[#ECFDF5] border border-[#A7F3D0] text-[#10B981] text-xs font-bold flex items-center gap-1.5">
-                      <span className="w-2 h-2 rounded-full bg-[#10B981] animate-pulse" />
-                      GPS Enabled
-                    </span>
-                    <span className="text-xs font-mono font-bold text-[#6B7280]">
-                      Precision Satellite Lock
-                    </span>
+              <div ref={locationRef} className="flex flex-col gap-2">
+                <div className="bg-[#F9FAFB] border border-[#E5E7EB] rounded-2xl p-6 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+                  <div className="flex flex-col gap-3">
+                    <div className="flex items-center gap-2">
+                      {coordinates ? (
+                        <span className="px-3 py-1 rounded-full bg-[#ECFDF5] border border-[#A7F3D0] text-[#10B981] text-xs font-bold flex items-center gap-1.5">
+                          <span className="w-2 h-2 rounded-full bg-[#10B981] animate-pulse" />
+                          GPS Enabled
+                        </span>
+                      ) : (
+                        <span className="px-3 py-1 rounded-full bg-[#FEF2F2] border border-[#FECACA] text-[#EF4444] text-xs font-bold flex items-center gap-1.5">
+                          <span className="w-2 h-2 rounded-full bg-[#EF4444]" />
+                          GPS Not Acquired
+                        </span>
+                      )}
+                      <span className="text-xs font-mono font-bold text-[#6B7280]">
+                        {coordinates ? 'Precision Satellite Lock' : 'Awaiting Satellite Telemetry'}
+                      </span>
+                    </div>
+
+                    <div>
+                      {coordinates ? (
+                        <>
+                          <div className="text-sm font-bold text-[#111827] flex items-center gap-1.5">
+                            <MapPin className="w-4 h-4 text-[#EF4444]" />
+                            Current Coordinates: {coordinates.lat.toFixed(4)}° N, {coordinates.lng.toFixed(4)}° W
+                          </div>
+                          <div className="text-xs font-medium text-[#4B5563] mt-0.5">
+                            Current Region: <strong className="text-[#111827]">{region}</strong>
+                          </div>
+                        </>
+                      ) : (
+                        <>
+                          <div className="text-sm font-bold text-[#6B7280] flex items-center gap-1.5">
+                            <MapPin className="w-4 h-4 text-[#94A3B8]" />
+                            No GPS Coordinates Acquired Yet
+                          </div>
+                          <div className="text-xs font-medium text-[#94A3B8] mt-0.5">
+                            Tap the button on the right to acquire precision coordinates.
+                          </div>
+                        </>
+                      )}
+                    </div>
                   </div>
 
-                  <div>
-                    <div className="text-sm font-bold text-[#111827] flex items-center gap-1.5">
-                      <MapPin className="w-4 h-4 text-[#EF4444]" />
-                      Current Coordinates: {coordinates.lat.toFixed(4)}° N, {coordinates.lng.toFixed(4)}° W
-                    </div>
-                    <div className="text-xs font-medium text-[#4B5563] mt-0.5">
-                      Current Region: <strong className="text-[#111827]">{region}</strong>
-                    </div>
-                  </div>
+                  <button
+                    onClick={handleUseCurrentLocation}
+                    disabled={isLocating}
+                    className="px-5 py-3 bg-[#111827] hover:bg-[#1F2937] disabled:bg-[#6B7280] text-white rounded-xl text-xs font-bold flex items-center gap-2 shadow-md transition-all cursor-pointer shrink-0"
+                  >
+                    {isLocating ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <Navigation className="w-4 h-4 text-[#38BDF8]" />
+                    )}
+                    <span>{isLocating ? 'Acquiring GPS...' : 'Use Current Location'}</span>
+                  </button>
                 </div>
-
-                <button
-                  onClick={handleUseCurrentLocation}
-                  disabled={isLocating}
-                  className="px-5 py-3 bg-[#111827] hover:bg-[#1F2937] disabled:bg-[#6B7280] text-white rounded-xl text-xs font-bold flex items-center gap-2 shadow-md transition-all cursor-pointer shrink-0"
-                >
-                  {isLocating ? (
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                  ) : (
-                    <Navigation className="w-4 h-4 text-[#38BDF8]" />
-                  )}
-                  <span>{isLocating ? 'Acquiring GPS...' : 'Use Current Location'}</span>
-                </button>
+                <ValidationMessage message={errors.location} />
               </div>
 
               {/* Step Navigation Bar */}
@@ -552,7 +707,7 @@ export const ReportEmergencyCard: React.FC = () => {
                 </button>
 
                 <button
-                  onClick={() => setCurrentStep(5)}
+                  onClick={() => handleNextStep(5)}
                   className="px-6 py-3 bg-[#111827] hover:bg-[#1F2937] text-white rounded-xl text-xs font-bold flex items-center gap-2 shadow-md transition-all cursor-pointer"
                 >
                   <span>Next: Review Submission</span>
@@ -588,7 +743,7 @@ export const ReportEmergencyCard: React.FC = () => {
                     <span className="font-bold text-[#6B7280] block">Selected Disaster Type:</span>
                     <span className="text-sm font-extrabold text-[#EF4444] mt-0.5 flex items-center gap-1.5">
                       <AlertTriangle className="w-4 h-4" />
-                      {disasterType}
+                      {disasterType || 'No Category Selected'}
                     </span>
                   </div>
                   <div className="text-right">
@@ -611,9 +766,9 @@ export const ReportEmergencyCard: React.FC = () => {
                   <div className="bg-white p-3 rounded-xl border border-[#E5E7EB]">
                     <span className="font-bold text-[#6B7280] block mb-0.5">Coordinates & Region:</span>
                     <span className="font-bold text-[#111827] block">
-                      {coordinates.lat.toFixed(4)}° N, {coordinates.lng.toFixed(4)}° W
+                      {coordinates ? `${coordinates.lat.toFixed(4)}° N, ${coordinates.lng.toFixed(4)}° W` : 'Coordinates Pending'}
                     </span>
-                    <span className="text-[11px] text-[#4B5563] block">{region}</span>
+                    <span className="text-[11px] text-[#4B5563] block">{region || 'No Region Identified'}</span>
                   </div>
 
                   <div className="bg-white p-3 rounded-xl border border-[#E5E7EB]">
