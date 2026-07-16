@@ -1,13 +1,14 @@
 import {
   LayoutDashboard,
+  Megaphone,
   Map,
   AlertTriangle,
   Bot,
   PlaySquare,
-  Home,
   Package,
   BarChart3,
   Settings,
+  Boxes,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -26,15 +27,21 @@ export const NAVIGATION_ITEMS: NavigationItem[] = [
     icon: LayoutDashboard,
   },
   {
+    id: 'citizen-dashboard',
+    label: 'Citizen Portal',
+    path: '/citizen-dashboard',
+    icon: Megaphone,
+  },
+  {
     id: 'live-map',
     label: 'Live Map',
     path: '/live-map',
     icon: Map,
   },
   {
-    id: 'incidents',
-    label: 'Incidents',
-    path: '/incidents',
+    id: 'case-management',
+    label: 'Case Management',
+    path: '/case-management',
     icon: AlertTriangle,
   },
   {
@@ -50,10 +57,10 @@ export const NAVIGATION_ITEMS: NavigationItem[] = [
     icon: PlaySquare,
   },
   {
-    id: 'shelters',
-    label: 'Shelters',
-    path: '/shelters',
-    icon: Home,
+    id: 'operational-assets',
+    label: 'Operational Assets',
+    path: '/operational-assets',
+    icon: Boxes,
   },
   {
     id: 'resources',

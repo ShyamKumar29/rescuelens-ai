@@ -1,0 +1,73 @@
+import type { Mission } from '../../types';
+
+export const mockMissions: Mission[] = [
+  {
+    id: 'MISSION-001',
+    title: 'Flood Response & Swiftwater Evacuation Alpha',
+    type: 'Flood Response',
+    priority: 'Critical',
+    status: 'Pending',
+    assignedIncidentId: 'INC-001',
+    assignedTeamIds: ['TEAM-ALPHA'],
+    assignedVehicleIds: ['VEH-001', 'VEH-002', 'VEH-003'],
+    assignedEquipmentIds: ['EQ-001', 'EQ-002', 'EQ-003', 'EQ-006'],
+    destinationLocation: 'River Basin',
+    coordinates: {
+      lat: 34.0522,
+      lng: -118.2437,
+    },
+    objectives: [
+      'Deploy inflatable rescue boats to submerged residential blocks',
+      'Evacuate stranded citizens to River Basin Civic Center (Shelter 04)',
+      'Establish emergency triage at River Medical Center perimeter',
+    ],
+    startTime: '2026-07-16T04:30:00Z',
+    estimatedCompletionTime: '2026-07-16T18:00:00Z',
+  },
+  {
+    id: 'MISSION-002',
+    title: 'Wildland Fire Defense & Containment Line',
+    type: 'Wildfire Defense',
+    priority: 'High',
+    status: 'In Progress',
+    assignedIncidentId: 'INC-002',
+    assignedTeamIds: ['TEAM-BRAVO'],
+    assignedVehicleIds: ['VEH-004', 'VEH-006'],
+    assignedEquipmentIds: ['EQ-004', 'EQ-005', 'EQ-007'],
+    destinationLocation: 'Forest East Ridge 4',
+    coordinates: {
+      lat: 34.0836,
+      lng: -118.1500,
+    },
+    objectives: [
+      'Maintain defensive firebreaks along East Ridge corridor',
+      'Evacuate rural cabins to West Ridge High School (Shelter 02)',
+      'Provide aerial thermal surveillance via Drone Unit DR-01',
+    ],
+    startTime: '2026-07-16T05:45:00Z',
+    estimatedCompletionTime: '2026-07-17T06:00:00Z',
+  },
+  {
+    id: 'MISSION-003',
+    title: 'Landslide Debris Clearance & Urban Search',
+    type: 'Search & Rescue',
+    priority: 'High',
+    status: 'In Progress',
+    assignedIncidentId: 'INC-003',
+    assignedTeamIds: ['TEAM-CHARLIE'],
+    assignedVehicleIds: ['VEH-005'],
+    assignedEquipmentIds: ['EQ-004'],
+    destinationLocation: 'Hill Sector Route 108',
+    coordinates: {
+      lat: 34.1100,
+      lng: -118.3000,
+    },
+    objectives: [
+      'Perform acoustic and canine search inside compromised structures',
+      'Clear primary roadway access along Route 108 for heavy transport',
+      'Transport injured personnel to City General Hospital',
+    ],
+    startTime: '2026-07-16T06:30:00Z',
+    estimatedCompletionTime: '2026-07-16T22:00:00Z',
+  },
+];

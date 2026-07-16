@@ -1,0 +1,58 @@
+import type { Alert } from '../../types';
+
+export const mockAlerts: Alert[] = [
+  {
+    id: 'ALERT-001',
+    title: 'Public Flash Flood Evacuation Order - River Basin',
+    type: 'Flood Warning',
+    severity: 'High',
+    status: 'Prepared',
+    originatingIncidentId: 'INC-001',
+    targetRegion: 'River Basin and Block A Lowlands',
+    recommendedAction: 'Evacuate immediately to St. Jude Community Annex or River Basin Civic Center via West Ridge Highway 102. Do not cross flooded roadways.',
+    targetAudience: 'Citizens',
+    deliveryChannels: ['SMS', 'Push Notification', 'Public Dashboard', 'Social Media'],
+    alertTimestamp: '2026-07-16T04:20:00Z',
+    acknowledgementStatus: {
+      acknowledgedCount: 3840,
+      targetCount: 4200,
+      deliveryRatePercent: 91.4,
+    },
+  },
+  {
+    id: 'ALERT-002',
+    title: 'Forest East Wildfire Smoke & Pre-Evacuation Notice',
+    type: 'Wildfire Alert',
+    severity: 'High',
+    status: 'Active',
+    originatingIncidentId: 'INC-002',
+    targetRegion: 'Forest East Perimeter & Suburbs Sector 4',
+    recommendedAction: 'Prepare emergency go-bags and keep all windows closed. Vulnerable individuals should relocate toward West Ridge High School (Shelter 02) early.',
+    targetAudience: 'Citizens',
+    deliveryChannels: ['SMS', 'Push Notification', 'Social Media', 'Emergency Radio Broadcast'],
+    alertTimestamp: '2026-07-16T05:35:00Z',
+    acknowledgementStatus: {
+      acknowledgedCount: 1620,
+      targetCount: 1850,
+      deliveryRatePercent: 87.5,
+    },
+  },
+  {
+    id: 'ALERT-003',
+    title: 'Hill Sector Route 108 Geotechnical Hazard Advisory',
+    type: 'Landslide Advisory',
+    severity: 'Moderate',
+    status: 'Broadcasted',
+    originatingIncidentId: 'INC-003',
+    targetRegion: 'Hill Sector Route 108 & Surrounding Slopes',
+    recommendedAction: 'Route 108 is closed to civilian traffic between mile markers 4 and 12 due to active rockslides and structural instability. Use alternate northern bypass.',
+    targetAudience: 'All Public',
+    deliveryChannels: ['Public Dashboard', 'Social Media', 'Emergency Radio Broadcast'],
+    alertTimestamp: '2026-07-16T06:15:00Z',
+    acknowledgementStatus: {
+      acknowledgedCount: 590,
+      targetCount: 640,
+      deliveryRatePercent: 92.1,
+    },
+  },
+];

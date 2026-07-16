@@ -1,0 +1,48 @@
+import type { Hospital } from '../../types';
+
+export const mockHospitals: Hospital[] = [
+  {
+    id: 'HOSP-01',
+    name: 'River Medical Center',
+    location: '200 Medical Plaza Way, River Basin Corridor',
+    coordinates: {
+      lat: 34.0535,
+      lng: -118.2445,
+    },
+    emergencyStatus: 'Elevated Surge',
+    traumaCapability: 'Level I Trauma',
+    totalEmergencyBeds: 120,
+    availableEmergencyBeds: 18,
+    totalIcuBeds: 45,
+    availableIcuBeds: 6,
+    doctorCount: 84,
+    nurseCount: 210,
+    assignedShelterIds: ['SHELTER-04', 'SHELTER-01'],
+    assignedTeamIds: ['TEAM-ALPHA', 'TEAM-CHARLIE', 'TEAM-DELTA'],
+    activeIncidentIds: ['INC-001', 'INC-003'],
+    helipadAvailable: true,
+    contactPhone: '+1-555-0800',
+  },
+  {
+    id: 'HOSP-02',
+    name: 'City General Hospital',
+    location: '1400 Metro Health Ave, Central East District',
+    coordinates: {
+      lat: 34.0800,
+      lng: -118.1800,
+    },
+    emergencyStatus: 'Normal',
+    traumaCapability: 'Level II Trauma',
+    totalEmergencyBeds: 160,
+    availableEmergencyBeds: 42,
+    totalIcuBeds: 60,
+    availableIcuBeds: 14,
+    doctorCount: 110,
+    nurseCount: 280,
+    assignedShelterIds: ['SHELTER-02'],
+    assignedTeamIds: ['TEAM-BRAVO'],
+    activeIncidentIds: ['INC-002', 'INC-003'],
+    helipadAvailable: true,
+    contactPhone: '+1-555-0850',
+  },
+];
